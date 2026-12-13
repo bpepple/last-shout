@@ -5,7 +5,6 @@ import logging
 import platform
 from os import environ
 from pathlib import Path, PurePath
-from typing import Optional
 
 from xdg.BaseDirectory import save_config_path
 
@@ -14,8 +13,6 @@ logger = logging.getLogger(__name__)
 
 class SettingsError(Exception):
     """Base exception for settings-related errors."""
-
-    pass
 
 
 class LastShoutSettings:
@@ -54,7 +51,7 @@ class LastShoutSettings:
         except Exception as e:
             raise SettingsError(f"Failed to determine settings folder: {e}") from e
 
-    def __init__(self, config_dir: Optional[str] = None) -> None:
+    def __init__(self, config_dir: str | None = None) -> None:
         """
         Initialize settings with default values and load existing configuration.
 

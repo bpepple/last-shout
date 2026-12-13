@@ -24,19 +24,13 @@ MASTODON_REDIRECT_URI = "urn:ietf:wg:oauth:2.0:oob"
 class LastShoutError(Exception):
     """Base exception for Last-Shout application."""
 
-    pass
-
 
 class CredentialsError(LastShoutError):
     """Raised when credentials are missing or invalid."""
 
-    pass
-
 
 class PostingError(LastShoutError):
     """Raised when posting to social media fails."""
-
-    pass
 
 
 def has_lastfm_credentials(settings: LastShoutSettings) -> bool:
@@ -99,7 +93,7 @@ def create_mastodon_app(settings: LastShoutSettings) -> bool:
     except MastodonError as e:
         logger.error(f"Failed to create Mastodon app: {e}")
         return False
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Unexpected error creating Mastodon app: {e}")
         return False
 
@@ -145,7 +139,7 @@ def create_mastodon_user_token(settings: LastShoutSettings) -> bool:
     except MastodonError as e:
         logger.error(f"Mastodon error: {e}")
         return False
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Unexpected error creating user token: {e}")
         return False
 
@@ -304,7 +298,7 @@ def main() -> int:
         print("\nOperation cancelled by user")
         return 130
     except Exception as e:
-        logger.exception(f"Unexpected error: {e}")
+        logger.exception("Unexpected error")
         print(f"Unexpected error: {e}")
         return 1
 

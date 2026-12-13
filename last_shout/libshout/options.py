@@ -2,15 +2,12 @@
 
 import argparse
 import sys
-from typing import List, Optional
 
 from last_shout import __version__
 
 
 class ValidationError(Exception):
     """Raised when argument validation fails."""
-
-    pass
 
 
 def validate_number(value_: str) -> int:
@@ -277,7 +274,7 @@ def validate_args(args_: argparse.Namespace) -> None:
         pass
 
 
-def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """
     Parse command line arguments with validation.
 
@@ -298,5 +295,5 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         return args_
     except ValidationError as e:
         parser.error(str(e))
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         parser.error(f"Argument parsing failed: {e}")

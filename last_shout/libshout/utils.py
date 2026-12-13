@@ -1,7 +1,6 @@
 """Various utilities with improved type safety and error handling."""
 
 from datetime import datetime
-from typing import Dict, List, Optional
 
 from atproto import client_utils
 from atproto_client.utils import TextBuilder
@@ -10,7 +9,7 @@ from pylast import TopItem
 MUSICAL_NOTE = "\u266a"
 
 # Constants for better maintainability
-PERIOD_MAP: Dict[str, str] = {
+PERIOD_MAP: dict[str, str] = {
     "overall": "All-Time",
     "7day": "Weekly",
     "1month": "Monthly",
@@ -47,7 +46,7 @@ def periods_to_string(period: str) -> str:
     return result
 
 
-def _format_artists(artists: List[TopItem]) -> str:
+def _format_artists(artists: list[TopItem]) -> str:
     """
     Format a list of artists into a comma-separated string with
     an ampersand before the last artist.
@@ -96,7 +95,7 @@ def _format_artists(artists: List[TopItem]) -> str:
         raise ValueError(f"Invalid artist data structure: {e}") from e
 
 
-def create_mastodon_txt(artists: List[TopItem], period: str) -> str:
+def create_mastodon_txt(artists: list[TopItem], period: str) -> str:
     """
     Create a Mastodon post string with the list of top artists.
 
@@ -135,7 +134,7 @@ def create_mastodon_txt(artists: List[TopItem], period: str) -> str:
         raise ValueError(f"Failed to create Mastodon text: {e}") from e
 
 
-def create_atproto_txt(artists: List[TopItem], period: str) -> Optional[TextBuilder]:
+def create_atproto_txt(artists: list[TopItem], period: str) -> TextBuilder | None:
     """
     Create an AT Protocol post with the list of top artists.
 
@@ -195,7 +194,7 @@ def validate_period(period: str) -> bool:
     return period in PERIOD_MAP
 
 
-def get_supported_periods() -> List[str]:
+def get_supported_periods() -> list[str]:
     """
     Get list of supported time periods.
 
