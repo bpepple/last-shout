@@ -40,6 +40,9 @@ January, the previous full year). ListenBrainz calculates statistics periodicall
 last-shout --user YOUR_USERNAME --last-access-key YOUR_API_KEY --set-lastfm
 ```
 
+Last.fm periods are rolling, so `12month` covers the last 12 months and posts call it "Yearly". ListenBrainz `12month`
+posts are labelled with the calendar year the statistics cover.
+
 ## Help
 
 ```bash

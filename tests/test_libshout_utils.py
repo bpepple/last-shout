@@ -14,6 +14,7 @@ class TestUtilities(TestCase):
         self.assertEqual(result, "Weekly")
 
     def test_periods_to_string_year(self):
+        self.assertEqual(periods_to_string("12month"), "Yearly")
         self.assertEqual(periods_to_string("12month", 2026), "2026")
         self.assertEqual(periods_to_string("7day", 2026), "Weekly")
 

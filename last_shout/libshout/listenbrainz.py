@@ -1,7 +1,8 @@
 """Function to get a user's top artists from ListenBrainz."""
 
 import logging
-from datetime import date
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from urllib.parse import quote
 
 from liblistenbrainz import ListenBrainz, client as lb_client
@@ -43,9 +44,8 @@ lb_client.adapter = _TimeoutHTTPAdapter(
 
 # Map last-shout's period codes to ListenBrainz stats time ranges. ListenBrainz ranges are
 # calendar based: 'week', 'month', 'quarter' and 'half_yearly' cover the last complete period,
-# while 'this_year' covers the current year so far (matching the label used in posts).
-# In January '12month' uses 'year', the last full calendar year, instead (see
-# uses_last_full_year()).
+# while 'this_year' covers the current year so far. In January '12month' uses 'year', the
+# last full calendar year, instead (see uses_last_full_year()).
 PERIOD_TO_RANGE: dict[str, str] = {
     "overall": "all_time",
     "7day": "week",
@@ -54,6 +54,18 @@ PERIOD_TO_RANGE: dict[str, str] = {
     "6month": "half_yearly",
     "12month": "this_year",
 }
+
+
+# Time ranges that cover a single calendar year, so posts can be labelled with it.
+YEAR_RANGES = ("year", "this_year")
+
+
+@dataclass(frozen=True)
+class TopArtistStats:
+    """A user's top artists and, for yearly ranges, the calendar year they cover."""
+
+    artists: list[TopArtist]
+    year: int | None = None
 
 
 class ListenBrainzError(Exception):
@@ -92,7 +104,7 @@ def uses_last_full_year(period: str, today: date | None = None) -> bool:
 
 def get_top_artists(
     username: str, number: int, period: str, today: date | None = None
-) -> list[TopArtist]:
+) -> TopArtistStats:
     """
     Get the user's top artists from ListenBrainz.
 
@@ -103,7 +115,8 @@ def get_top_artists(
         today: The current date, used to choose the year for '12month' (defaults to today)
 
     Returns:
-        List of TopArtist objects, sorted by descending play count
+        TopArtistStats with the artists sorted by descending play count and, for '12month',
+        the calendar year ListenBrainz says the statistics cover
 
     Raises:
         ValueError: If parameters are invalid
@@ -160,12 +173,20 @@ def get_top_artists(
         )
 
     try:
+        payload = response["payload"]
         artists = [
             TopArtist(name=a["artist_name"], playcount=int(a["listen_count"]))
-            for a in response["payload"]["artists"]
+            for a in payload["artists"]
         ]
+        # Take the year from the range ListenBrainz actually returned (its ranges are UTC and
+        # recalculated periodically), not from the local date.
+        year = (
+            datetime.fromtimestamp(int(payload["from_ts"]), UTC).year
+            if time_range in YEAR_RANGES
+            else None
+        )
     except (KeyError, TypeError, ValueError) as e:
         raise ListenBrainzError(f"Unexpected response from ListenBrainz: {e}") from e
 
     logger.info(f"Successfully retrieved {len(artists)} artists for user '{username}'")
-    return artists
+    return TopArtistStats(artists=artists, year=year)

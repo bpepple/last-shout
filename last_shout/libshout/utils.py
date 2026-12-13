@@ -1,7 +1,5 @@
 """Various utilities with improved type safety and error handling."""
 
-from datetime import datetime
-
 from atproto import client_utils
 from atproto_client.utils import TextBuilder
 
@@ -17,7 +15,7 @@ PERIOD_MAP: dict[str, str] = {
     "1month": "Monthly",
     "3month": "Quarterly",
     "6month": "Semi-Annual",
-    "12month": str(datetime.now().year),
+    "12month": "Yearly",
 }
 
 
@@ -27,7 +25,7 @@ def periods_to_string(period: str, year: int | None = None) -> str:
 
     Args:
         period: Time period code (e.g., '7day', '1month')
-        year: Year to label '12month' with (defaults to the current year)
+        year: Calendar year to label '12month' with, when the statistics cover one
 
     Returns:
         User-friendly string representation of the period
@@ -112,7 +110,7 @@ def create_mastodon_txt(
         artists: List of TopArtist objects
         period: Time period code
         hashtag: Hashtag (without '#') naming the statistics source
-        year: Year to label '12month' with (defaults to the current year)
+        year: Calendar year to label '12month' with, when the statistics cover one
 
     Returns:
         Formatted Mastodon post text
@@ -158,7 +156,7 @@ def create_atproto_txt(
         artists: List of TopArtist objects
         period: Time period code
         hashtag: Hashtag (without '#') naming the statistics source
-        year: Year to label '12month' with (defaults to the current year)
+        year: Calendar year to label '12month' with, when the statistics cover one
 
     Returns:
         TextBuilder object for AT Protocol post, or None if no valid artists

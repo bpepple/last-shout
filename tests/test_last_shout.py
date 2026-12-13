@@ -4,6 +4,7 @@ import tempfile
 from unittest import TestCase, main
 from unittest.mock import patch
 
+from last_shout.libshout.listenbrainz import TopArtistStats
 from last_shout.libshout.settings import LastShoutSettings
 from last_shout.main import (
     has_lastfm_credentials,
@@ -144,7 +145,10 @@ class TestMain(TestCase):
             patch(
                 "last_shout.main.LastShoutSettings", lambda: LastShoutSettings(self.tmp_dir.name)
             ),
-            patch("last_shout.main.get_listenbrainz_top_artists", return_value=[]),
+            patch(
+                "last_shout.main.get_listenbrainz_top_artists",
+                return_value=TopArtistStats(artists=[]),
+            ),
             patch("last_shout.main.post_toot") as mock_toot,
             patch("last_shout.main.post_skeet") as mock_skeet,
         ):

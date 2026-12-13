@@ -20,6 +20,7 @@ from last_shout.libshout.listenbrainz import (
     ListenBrainzError,
     NetworkError,
     StatisticsNotAvailableError,
+    TopArtistStats,
     UserNotFoundError,
     get_top_artists,
 )
@@ -31,6 +32,7 @@ PAYLOAD = {
             {"artist_name": "Slint", "listen_count": 7, "artist_mbids": []},
         ],
         "range": "week",
+        "from_ts": 1767225600,  # 2026-01-01T00:00:00Z
         "user_id": "test",
     }
 }
@@ -43,7 +45,9 @@ class TestListenBrainz(TestCase):
     def test_get_top_artists(self, mock_client):
         mock_client.return_value.get_user_artists.return_value = PAYLOAD
         result = get_top_artists("test", 2, "7day")
-        self.assertEqual(result, [TopArtist("Low", 42), TopArtist("Slint", 7)])
+        self.assertEqual(
+            result, TopArtistStats([TopArtist("Low", 42), TopArtist("Slint", 7)], year=None)
+        )
         mock_client.return_value.get_user_artists.assert_called_once_with(
             "test", count=2, time_range="week"
         )
@@ -65,6 +69,13 @@ class TestListenBrainz(TestCase):
         get_top_artists("test", 5, "12month", today=date(2026, 12, 13))
         _, kwargs = mock_client.return_value.get_user_artists.call_args
         self.assertEqual(kwargs["time_range"], "this_year")
+
+    @patch(CLIENT)
+    def test_12month_year_comes_from_response(self, mock_client):
+        """The year label uses the range ListenBrainz returned, not the local date"""
+        mock_client.return_value.get_user_artists.return_value = PAYLOAD
+        result = get_top_artists("test", 5, "12month", today=date(2027, 1, 1))
+        self.assertEqual(result.year, 2026)
 
     @patch(CLIENT)
     def test_stats_not_calculated(self, mock_client):
