@@ -8,6 +8,7 @@ from last_shout.main import (
     has_lastfm_credentials,
     has_mastodon_app_credentials,
     has_mastodon_user_credentials,
+    resolve_source,
 )
 
 
@@ -97,6 +98,13 @@ class TestMain(TestCase):
         tmp_settings = LastShoutSettings(config_dir=self.tmp_dir.name)
         result = has_mastodon_user_credentials(tmp_settings)
         self.assertFalse(result)
+
+    def test_resolve_source(self):
+        """Explicit source wins, otherwise ListenBrainz is preferred when configured"""
+        self.assertEqual(resolve_source(self.config, None), "lastfm")
+        self.config.listenbrainz_user = "lb_user"
+        self.assertEqual(resolve_source(self.config, None), "listenbrainz")
+        self.assertEqual(resolve_source(self.config, "lastfm"), "lastfm")
 
 
 if __name__ == "__main__":

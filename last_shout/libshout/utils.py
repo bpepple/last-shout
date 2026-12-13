@@ -8,6 +8,7 @@ from atproto_client.utils import TextBuilder
 from .artist import TopArtist
 
 MUSICAL_NOTE = "\u266a"
+DEFAULT_HASHTAG = "lastfm"
 
 # Constants for better maintainability
 PERIOD_MAP: dict[str, str] = {
@@ -94,13 +95,16 @@ def _format_artists(artists: list[TopArtist]) -> str:
         raise ValueError(f"Invalid artist data structure: {e}") from e
 
 
-def create_mastodon_txt(artists: list[TopArtist], period: str) -> str:
+def create_mastodon_txt(
+    artists: list[TopArtist], period: str, hashtag: str = DEFAULT_HASHTAG
+) -> str:
     """
     Create a Mastodon post string with the list of top artists.
 
     Args:
         artists: List of TopArtist objects
         period: Time period code
+        hashtag: Hashtag (without '#') naming the statistics source
 
     Returns:
         Formatted Mastodon post text
@@ -124,7 +128,7 @@ def create_mastodon_txt(artists: list[TopArtist], period: str) -> str:
 
         total = len([a for a in artists if str(a.name).strip()])
 
-        header = f"{MUSICAL_NOTE} My {period_string} Top {total} #lastfm artists: "
+        header = f"{MUSICAL_NOTE} My {period_string} Top {total} #{hashtag} artists: "
         return f"{header}{formatted_artists}"
 
     except (ValueError, TypeError):
@@ -133,13 +137,16 @@ def create_mastodon_txt(artists: list[TopArtist], period: str) -> str:
         raise ValueError(f"Failed to create Mastodon text: {e}") from e
 
 
-def create_atproto_txt(artists: list[TopArtist], period: str) -> TextBuilder | None:
+def create_atproto_txt(
+    artists: list[TopArtist], period: str, hashtag: str = DEFAULT_HASHTAG
+) -> TextBuilder | None:
     """
     Create an AT Protocol post with the list of top artists.
 
     Args:
         artists: List of TopArtist objects
         period: Time period code
+        hashtag: Hashtag (without '#') naming the statistics source
 
     Returns:
         TextBuilder object for AT Protocol post, or None if no valid artists
@@ -166,7 +173,7 @@ def create_atproto_txt(artists: list[TopArtist], period: str) -> TextBuilder | N
         txt_builder = (
             client_utils.TextBuilder()
             .text(f"{MUSICAL_NOTE} My {period_string} Top {total} ")
-            .tag("#lastfm", "lastfm")
+            .tag(f"#{hashtag}", hashtag)
             .text(" artists: ")
         )
 

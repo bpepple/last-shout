@@ -22,6 +22,7 @@ class LastShoutSettings:
     SECTION_LASTFM = "last_fm"
     SECTION_MASTODON = "mastodon"
     SECTION_BLUESKY = "bluesky"
+    SECTION_LISTENBRAINZ = "listenbrainz"
 
     CONFIG_FILE_NAME = "settings.ini"
     APP_NAME = "last-shout"
@@ -65,6 +66,9 @@ class LastShoutSettings:
         self.last_user: str = ""
         self.last_access_key: str = ""
 
+        # Initialize ListenBrainz credentials
+        self.listenbrainz_user: str = ""
+
         # Initialize Mastodon credentials
         self.mastodon_client_id: str = ""
         self.mastodon_client_secret: str = ""
@@ -99,7 +103,12 @@ class LastShoutSettings:
 
     def _ensure_sections_exist(self) -> None:
         """Ensure all required configuration sections exist."""
-        sections = [self.SECTION_LASTFM, self.SECTION_MASTODON, self.SECTION_BLUESKY]
+        sections = [
+            self.SECTION_LASTFM,
+            self.SECTION_LISTENBRAINZ,
+            self.SECTION_MASTODON,
+            self.SECTION_BLUESKY,
+        ]
 
         for section in sections:
             if not self.config.has_section(section):
@@ -150,6 +159,12 @@ class LastShoutSettings:
             if self.config.has_option(self.SECTION_LASTFM, "access_key"):
                 self.last_access_key = self.config.get(
                     self.SECTION_LASTFM, "access_key", fallback=""
+                ).strip()
+
+            # Load ListenBrainz settings
+            if self.config.has_option(self.SECTION_LISTENBRAINZ, "user"):
+                self.listenbrainz_user = self.config.get(
+                    self.SECTION_LISTENBRAINZ, "user", fallback=""
                 ).strip()
 
             # Load Mastodon settings
@@ -206,6 +221,9 @@ class LastShoutSettings:
             self.config.set(self.SECTION_LASTFM, "user", self.last_user)
             self.config.set(self.SECTION_LASTFM, "access_key", self.last_access_key)
 
+            # Set ListenBrainz settings
+            self.config.set(self.SECTION_LISTENBRAINZ, "user", self.listenbrainz_user)
+
             # Set Mastodon settings
             self.config.set(self.SECTION_MASTODON, "client_id", self.mastodon_client_id)
             self.config.set(self.SECTION_MASTODON, "client_secret", self.mastodon_client_secret)
@@ -236,6 +254,11 @@ class LastShoutSettings:
         self.last_access_key = ""
         logger.info("Last.fm credentials cleared")
 
+    def clear_listenbrainz_credentials(self) -> None:
+        """Clear ListenBrainz credentials from settings."""
+        self.listenbrainz_user = ""
+        logger.info("ListenBrainz credentials cleared")
+
     def clear_mastodon_credentials(self) -> None:
         """Clear Mastodon credentials from settings."""
         self.mastodon_client_id = ""
@@ -253,6 +276,7 @@ class LastShoutSettings:
     def clear_all_credentials(self) -> None:
         """Clear all stored credentials."""
         self.clear_lastfm_credentials()
+        self.clear_listenbrainz_credentials()
         self.clear_mastodon_credentials()
         self.clear_bluesky_credentials()
         logger.info("All credentials cleared")
@@ -260,6 +284,10 @@ class LastShoutSettings:
     def has_lastfm_credentials(self) -> bool:
         """Check if Last.fm credentials are configured."""
         return bool(self.last_user and self.last_access_key)
+
+    def has_listenbrainz_credentials(self) -> bool:
+        """Check if ListenBrainz credentials are configured."""
+        return bool(self.listenbrainz_user)
 
     def has_mastodon_app_credentials(self) -> bool:
         """Check if Mastodon app credentials are configured."""
@@ -281,6 +309,7 @@ class LastShoutSettings:
             f"LastShoutSettings("
             f"last_user='{self.last_user}', "
             f"has_last_access_key={bool(self.last_access_key)}, "
+            f"listenbrainz_user='{self.listenbrainz_user}', "
             f"mastodon_api_base_url='{self.mastodon_api_base_url}', "
             f"has_mastodon_credentials={self.has_mastodon_app_credentials()}, "
             f"bluesky_handle='{self.bluesky_handle}', "

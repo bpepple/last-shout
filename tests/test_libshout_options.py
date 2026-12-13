@@ -26,6 +26,20 @@ class TestOptions(TestCase):
         parsed = self.parser.parse_args(["--set-lastfm"])
         self.assertTrue(parsed.set_lastfm)
 
+    def test_listenbrainz_options(self):
+        """Test ListenBrainz options"""
+        parsed = self.parser.parse_args(["--listenbrainz-user", "lb_user", "--set-listenbrainz"])
+        self.assertEqual(parsed.listenbrainz_user, "lb_user")
+        self.assertTrue(parsed.set_listenbrainz)
+
+    def test_source_option(self):
+        """Test the statistics source option"""
+        self.assertIsNone(self.parser.parse_args([]).source)
+        parsed = self.parser.parse_args(["--source", "listenbrainz"])
+        self.assertEqual(parsed.source, "listenbrainz")
+        with self.assertRaises(SystemExit):
+            self.parser.parse_args(["--source", "spotify"])
+
 
 if __name__ == "__main__":
     main()
