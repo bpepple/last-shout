@@ -220,15 +220,19 @@ def save_listenbrainz_credentials(settings: LastShoutSettings) -> None:
 SOURCE_NAMES = {SOURCE_LASTFM: "Last.fm", SOURCE_LISTENBRAINZ: "ListenBrainz"}
 
 
-def resolve_source(settings: LastShoutSettings, requested: str | None) -> str:
+def resolve_source(
+    settings: LastShoutSettings, requested: str | None, lastfm_options_given: bool = False
+) -> str:
     """
     Decide which statistics source to use.
 
-    An explicitly requested source wins. Otherwise ListenBrainz is preferred when it is
-    configured, falling back to Last.fm.
+    An explicitly requested source wins. Otherwise Last.fm is used when Last.fm options were
+    given on the command line, then ListenBrainz when it is configured, falling back to Last.fm.
     """
     if requested:
         return requested
+    if lastfm_options_given:
+        return SOURCE_LASTFM
     if has_listenbrainz_credentials(settings):
         return SOURCE_LISTENBRAINZ
     return SOURCE_LASTFM
@@ -311,7 +315,9 @@ def main() -> int:
             save_bluesky_credentials(settings)
             return 0
 
-        source = resolve_source(settings, opts.source)
+        source = resolve_source(
+            settings, opts.source, lastfm_options_given=bool(opts.user or opts.last_access_key)
+        )
         if not has_source_credentials(settings, source):
             print(f"Missing {SOURCE_NAMES[source]} credentials. Exiting...")
             return 2

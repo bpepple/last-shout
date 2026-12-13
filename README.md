@@ -28,8 +28,8 @@ ListenBrainz statistics are public, so only your username is needed:
 last-shout --listenbrainz-user YOUR_USERNAME --set-listenbrainz
 ```
 
-Once a ListenBrainz username is saved it is used by default. Use `--source lastfm` or `--source listenbrainz` to pick a
-source explicitly. ListenBrainz returns at most 100 artists, and its periods are calendar based: `7day` is the last full
+Once a ListenBrainz username is saved it is used by default, unless Last.fm options (`--user` or `--last-access-key`)
+are given on the command line. Use `--source lastfm` or `--source listenbrainz` to pick a source explicitly. ListenBrainz returns at most 100 artists, and its periods are calendar based: `7day` is the last full
 week, `1month` the last full month, `3month` the last full quarter, `6month` the last half year, and `12month` the
 current year so far. ListenBrainz calculates statistics periodically, so a new account may have none yet.
 

@@ -106,6 +106,14 @@ class TestMain(TestCase):
         self.assertEqual(resolve_source(self.config, None), "listenbrainz")
         self.assertEqual(resolve_source(self.config, "lastfm"), "lastfm")
 
+    def test_resolve_source_lastfm_options(self):
+        """Last.fm options on the command line select Last.fm unless a source is given"""
+        self.config.listenbrainz_user = "lb_user"
+        self.assertEqual(resolve_source(self.config, None, lastfm_options_given=True), "lastfm")
+        self.assertEqual(
+            resolve_source(self.config, "listenbrainz", lastfm_options_given=True), "listenbrainz"
+        )
+
 
 if __name__ == "__main__":
     main()
