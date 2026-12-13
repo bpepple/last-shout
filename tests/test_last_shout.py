@@ -2,12 +2,14 @@
 
 import tempfile
 from unittest import TestCase, main
+from unittest.mock import patch
 
 from last_shout.libshout.settings import LastShoutSettings
 from last_shout.main import (
     has_lastfm_credentials,
     has_mastodon_app_credentials,
     has_mastodon_user_credentials,
+    main as last_shout_main,
     resolve_source,
 )
 
@@ -113,6 +115,24 @@ class TestMain(TestCase):
         self.assertEqual(
             resolve_source(self.config, "listenbrainz", lastfm_options_given=True), "listenbrainz"
         )
+
+    def test_set_listenbrainz_only_saves_listenbrainz(self):
+        """--set-listenbrainz doesn't persist Last.fm values given on the same command"""
+        self.config.last_user = "saved_user"
+        self.config.save()
+
+        argv = ["last-shout", "-u", "temp_user", "--listenbrainz-user", "lb", "--set-listenbrainz"]
+        with (
+            patch("sys.argv", argv),
+            patch(
+                "last_shout.main.LastShoutSettings", lambda: LastShoutSettings(self.tmp_dir.name)
+            ),
+        ):
+            self.assertEqual(last_shout_main(), 0)
+
+        saved = LastShoutSettings(config_dir=self.tmp_dir.name)
+        self.assertEqual(saved.listenbrainz_user, "lb")
+        self.assertEqual(saved.last_user, "saved_user")
 
 
 if __name__ == "__main__":

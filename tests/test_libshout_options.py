@@ -40,6 +40,11 @@ class TestOptions(TestCase):
         with self.assertRaises(SystemExit):
             self.parser.parse_args(["--source", "spotify"])
 
+    def test_setup_and_posting_conflict(self):
+        """Saving credentials can't be combined with posting"""
+        with self.assertRaises(SystemExit):
+            options.parse_args(["--listenbrainz-user", "lb", "--set-listenbrainz", "--toot"])
+
 
 if __name__ == "__main__":
     main()

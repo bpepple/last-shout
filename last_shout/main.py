@@ -10,7 +10,7 @@ from mastodon import Mastodon, MastodonError, MastodonIllegalArgumentError
 from .libshout.artist import TopArtist
 from .libshout.lastfm import get_top_artist
 from .libshout.listenbrainz import get_top_artists as get_listenbrainz_top_artists
-from .libshout.options import SOURCE_LASTFM, SOURCE_LISTENBRAINZ, create_parser
+from .libshout.options import SOURCE_LASTFM, SOURCE_LISTENBRAINZ, parse_args
 from .libshout.settings import LastShoutSettings
 from .libshout.utils import create_atproto_txt, create_mastodon_txt
 
@@ -257,12 +257,33 @@ def get_music_stats(
         raise LastShoutError(f"Failed to get {SOURCE_NAMES[source]} statistics: {e}") from e
 
 
+def apply_lastfm_options(settings: LastShoutSettings, opts) -> None:
+    """Apply Last.fm credentials given on the command line to the settings."""
+    if opts.user:
+        settings.last_user = opts.user
+    if opts.last_access_key:
+        settings.last_access_key = opts.last_access_key
+
+
+def apply_listenbrainz_options(settings: LastShoutSettings, opts) -> None:
+    """Apply ListenBrainz credentials given on the command line to the settings."""
+    if opts.listenbrainz_user:
+        settings.listenbrainz_user = opts.listenbrainz_user
+
+
+def apply_bluesky_options(settings: LastShoutSettings, opts) -> None:
+    """Apply Bluesky credentials given on the command line to the settings."""
+    if opts.bluesky_handle:
+        settings.bluesky_handle = opts.bluesky_handle
+    if opts.bluesky_password:
+        settings.bluesky_password = opts.bluesky_password
+
+
 def main() -> int:
     """Main function with improved error handling."""
     try:
         settings = LastShoutSettings()
-        parser = create_parser()
-        opts = parser.parse_args()
+        opts = parse_args()
 
         # Handle Mastodon app creation
         if opts.create_mastodon_app:
@@ -290,30 +311,25 @@ def main() -> int:
             print(message)
             return 0 if success else 1
 
-        # Handle Last.fm credentials
-        if opts.user:
-            settings.last_user = opts.user
-        if opts.last_access_key:
-            settings.last_access_key = opts.last_access_key
+        # Saving credentials only applies that service's options, so values given for other
+        # services on the same command line are not written to the configuration file.
         if opts.set_lastfm:
+            apply_lastfm_options(settings, opts)
             save_lastfm_credentials(settings)
             return 0
-
-        # Handle ListenBrainz credentials
-        if opts.listenbrainz_user:
-            settings.listenbrainz_user = opts.listenbrainz_user
         if opts.set_listenbrainz:
+            apply_listenbrainz_options(settings, opts)
             save_listenbrainz_credentials(settings)
             return 0
-
-        # Handle Bluesky credentials
-        if opts.bluesky_handle:
-            settings.bluesky_handle = opts.bluesky_handle
-        if opts.bluesky_password:
-            settings.bluesky_password = opts.bluesky_password
         if opts.set_bluesky:
+            apply_bluesky_options(settings, opts)
             save_bluesky_credentials(settings)
             return 0
+
+        # Use credentials given on the command line for this run only
+        apply_lastfm_options(settings, opts)
+        apply_listenbrainz_options(settings, opts)
+        apply_bluesky_options(settings, opts)
 
         source = resolve_source(
             settings, opts.source, lastfm_options_given=bool(opts.user or opts.last_access_key)
