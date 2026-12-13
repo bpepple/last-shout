@@ -30,6 +30,15 @@ class TestSettings(TestCase):
         self.assertEqual(new_config.last_user, user)
         self.assertEqual(new_config.last_access_key, access_key)
 
+    def test_listenbrainz_credentials(self):
+        """Test ListenBrainz credentials settings"""
+        self.config.listenbrainz_user = "lb_user"
+        self.config.save()
+
+        new_config = LastShoutSettings(config_dir=self.tmp_dir.name)
+        self.assertEqual(new_config.listenbrainz_user, "lb_user")
+        self.assertTrue(new_config.has_listenbrainz_credentials())
+
     def test_mastodon_credentials(self):
         """Test mastodon credentials settings"""
         client_id = "H4to3LMKNmZ6a6pRGNKgvgej1TGKI66y6PEckNkfU5U"

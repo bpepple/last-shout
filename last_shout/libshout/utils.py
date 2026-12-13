@@ -1,31 +1,31 @@
 """Various utilities with improved type safety and error handling."""
 
-from datetime import datetime
-from typing import Dict, List, Optional
-
 from atproto import client_utils
 from atproto_client.utils import TextBuilder
-from pylast import TopItem
+
+from .artist import TopArtist
 
 MUSICAL_NOTE = "\u266a"
+DEFAULT_HASHTAG = "lastfm"
 
 # Constants for better maintainability
-PERIOD_MAP: Dict[str, str] = {
+PERIOD_MAP: dict[str, str] = {
     "overall": "All-Time",
     "7day": "Weekly",
     "1month": "Monthly",
     "3month": "Quarterly",
     "6month": "Semi-Annual",
-    "12month": str(datetime.now().year),
+    "12month": "Yearly",
 }
 
 
-def periods_to_string(period: str) -> str:
+def periods_to_string(period: str, year: int | None = None) -> str:
     """
     Convert a time period code to a user-friendly string.
 
     Args:
         period: Time period code (e.g., '7day', '1month')
+        year: Calendar year to label '12month' with, when the statistics cover one
 
     Returns:
         User-friendly string representation of the period
@@ -44,16 +44,19 @@ def periods_to_string(period: str) -> str:
         valid_periods = ", ".join(PERIOD_MAP.keys())
         raise ValueError(f"Unknown period '{period}'. Valid periods: {valid_periods}")
 
+    if period == "12month" and year is not None:
+        return str(year)
+
     return result
 
 
-def _format_artists(artists: List[TopItem]) -> str:
+def _format_artists(artists: list[TopArtist]) -> str:
     """
     Format a list of artists into a comma-separated string with
     an ampersand before the last artist.
 
     Args:
-        artists: List of TopItem objects representing artists
+        artists: List of TopArtist objects
 
     Returns:
         Formatted string of artists with play counts
@@ -70,13 +73,11 @@ def _format_artists(artists: List[TopItem]) -> str:
     try:
         artist_strings = []
         for artist in artists:
-            if not hasattr(artist, "item") or not hasattr(artist.item, "name"):
-                raise ValueError("Invalid artist object structure")
-            if not hasattr(artist, "weight"):
-                raise ValueError("Artist missing weight attribute")
+            if not isinstance(artist, TopArtist):
+                raise TypeError("Invalid artist object structure")
 
-            name = str(artist.item.name).strip()
-            weight = str(artist.weight).strip()
+            name = str(artist.name).strip()
+            weight = str(artist.playcount).strip()
 
             if not name:
                 continue  # Skip artists with empty names
@@ -96,13 +97,20 @@ def _format_artists(artists: List[TopItem]) -> str:
         raise ValueError(f"Invalid artist data structure: {e}") from e
 
 
-def create_mastodon_txt(artists: List[TopItem], period: str) -> str:
+def create_mastodon_txt(
+    artists: list[TopArtist],
+    period: str,
+    hashtag: str = DEFAULT_HASHTAG,
+    year: int | None = None,
+) -> str:
     """
     Create a Mastodon post string with the list of top artists.
 
     Args:
-        artists: List of TopItem objects representing artists
+        artists: List of TopArtist objects
         period: Time period code
+        hashtag: Hashtag (without '#') naming the statistics source
+        year: Calendar year to label '12month' with, when the statistics cover one
 
     Returns:
         Formatted Mastodon post text
@@ -118,15 +126,15 @@ def create_mastodon_txt(artists: List[TopItem], period: str) -> str:
         return ""
 
     try:
-        period_string = periods_to_string(period)
+        period_string = periods_to_string(period, year)
         formatted_artists = _format_artists(artists)
 
         if not formatted_artists:
             return ""
 
-        total = len([a for a in artists if hasattr(a, "item") and hasattr(a.item, "name")])
+        total = len([a for a in artists if str(a.name).strip()])
 
-        header = f"{MUSICAL_NOTE} My {period_string} Top {total} #lastfm artists: "
+        header = f"{MUSICAL_NOTE} My {period_string} Top {total} #{hashtag} artists: "
         return f"{header}{formatted_artists}"
 
     except (ValueError, TypeError):
@@ -135,13 +143,20 @@ def create_mastodon_txt(artists: List[TopItem], period: str) -> str:
         raise ValueError(f"Failed to create Mastodon text: {e}") from e
 
 
-def create_atproto_txt(artists: List[TopItem], period: str) -> Optional[TextBuilder]:
+def create_atproto_txt(
+    artists: list[TopArtist],
+    period: str,
+    hashtag: str = DEFAULT_HASHTAG,
+    year: int | None = None,
+) -> TextBuilder | None:
     """
     Create an AT Protocol post with the list of top artists.
 
     Args:
-        artists: List of TopItem objects representing artists
+        artists: List of TopArtist objects
         period: Time period code
+        hashtag: Hashtag (without '#') naming the statistics source
+        year: Calendar year to label '12month' with, when the statistics cover one
 
     Returns:
         TextBuilder object for AT Protocol post, or None if no valid artists
@@ -157,18 +172,18 @@ def create_atproto_txt(artists: List[TopItem], period: str) -> Optional[TextBuil
         return None
 
     try:
-        period_string = periods_to_string(period)
+        period_string = periods_to_string(period, year)
         formatted_artists = _format_artists(artists)
 
         if not formatted_artists:
             return None
 
-        total = len([a for a in artists if hasattr(a, "item") and hasattr(a.item, "name")])
+        total = len([a for a in artists if str(a.name).strip()])
 
         txt_builder = (
             client_utils.TextBuilder()
             .text(f"{MUSICAL_NOTE} My {period_string} Top {total} ")
-            .tag("#lastfm", "lastfm")
+            .tag(f"#{hashtag}", hashtag)
             .text(" artists: ")
         )
 
@@ -195,7 +210,7 @@ def validate_period(period: str) -> bool:
     return period in PERIOD_MAP
 
 
-def get_supported_periods() -> List[str]:
+def get_supported_periods() -> list[str]:
     """
     Get list of supported time periods.
 

@@ -7,8 +7,10 @@ from atproto import Client
 from atproto_core.exceptions import AtProtocolError
 from mastodon import Mastodon, MastodonError, MastodonIllegalArgumentError
 
+from .libshout.artist import TopArtist
 from .libshout.lastfm import get_top_artist
-from .libshout.options import create_parser
+from .libshout.listenbrainz import get_top_artists as get_listenbrainz_top_artists
+from .libshout.options import SOURCE_LASTFM, SOURCE_LISTENBRAINZ, parse_args
 from .libshout.settings import LastShoutSettings
 from .libshout.utils import create_atproto_txt, create_mastodon_txt
 
@@ -24,24 +26,23 @@ MASTODON_REDIRECT_URI = "urn:ietf:wg:oauth:2.0:oob"
 class LastShoutError(Exception):
     """Base exception for Last-Shout application."""
 
-    pass
-
 
 class CredentialsError(LastShoutError):
     """Raised when credentials are missing or invalid."""
-
-    pass
 
 
 class PostingError(LastShoutError):
     """Raised when posting to social media fails."""
 
-    pass
-
 
 def has_lastfm_credentials(settings: LastShoutSettings) -> bool:
     """Check if Last.fm credentials are available."""
     return bool(settings.last_user and settings.last_access_key)
+
+
+def has_listenbrainz_credentials(settings: LastShoutSettings) -> bool:
+    """Check if ListenBrainz credentials are available."""
+    return bool(settings.listenbrainz_user.strip())
 
 
 def has_bluesky_credentials(settings: LastShoutSettings) -> bool:
@@ -99,7 +100,7 @@ def create_mastodon_app(settings: LastShoutSettings) -> bool:
     except MastodonError as e:
         logger.error(f"Failed to create Mastodon app: {e}")
         return False
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Unexpected error creating Mastodon app: {e}")
         return False
 
@@ -145,7 +146,7 @@ def create_mastodon_user_token(settings: LastShoutSettings) -> bool:
     except MastodonError as e:
         logger.error(f"Mastodon error: {e}")
         return False
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Unexpected error creating user token: {e}")
         return False
 
@@ -163,13 +164,15 @@ def _send_toot(settings: LastShoutSettings, toot_text: str):
 
 
 def post_toot(settings: LastShoutSettings, music_stats_txt: str) -> None:
-    """Post Last.fm statistics to Mastodon."""
+    """Post music statistics to Mastodon."""
     if not has_mastodon_app_credentials(settings) or not has_mastodon_user_credentials(settings):
         raise CredentialsError("Missing Mastodon credentials")
+    if not music_stats_txt:
+        raise PostingError("Nothing to post to Mastodon")
 
     try:
         status = _send_toot(settings, music_stats_txt)
-        logger.info(f"Last.fm statistics posted to Mastodon at {status.created_at}")
+        logger.info(f"Music statistics posted to Mastodon at {status.created_at}")
     except PostingError:
         raise
     except Exception as e:
@@ -177,15 +180,17 @@ def post_toot(settings: LastShoutSettings, music_stats_txt: str) -> None:
 
 
 def post_skeet(settings: LastShoutSettings, music_stats_txt) -> None:
-    """Post Last.fm statistics to Bluesky."""
+    """Post music statistics to Bluesky."""
     if not has_bluesky_credentials(settings):
         raise CredentialsError("Missing Bluesky credentials")
+    if not music_stats_txt:
+        raise PostingError("Nothing to post to Bluesky")
 
     try:
         client = Client()
         client.login(settings.bluesky_handle, settings.bluesky_password)
         client.send_post(text=music_stats_txt)
-        logger.info("Last.fm statistics posted to Bluesky")
+        logger.info("Music statistics posted to Bluesky")
     except AtProtocolError as e:
         raise PostingError(f"Failed to send skeet: {e}") from e
     except Exception as e:
@@ -208,20 +213,102 @@ def save_lastfm_credentials(settings: LastShoutSettings) -> None:
     logger.info("Last.fm credentials saved")
 
 
-def get_music_stats(settings: LastShoutSettings, number: int, period: str):
-    """Get Last.fm music statistics."""
+def save_listenbrainz_credentials(settings: LastShoutSettings) -> None:
+    """Save ListenBrainz credentials to settings."""
+    if not has_listenbrainz_credentials(settings):
+        raise CredentialsError("Missing ListenBrainz username. Unable to save.")
+    settings.save()
+    logger.info("ListenBrainz credentials saved")
+
+
+SOURCE_NAMES = {SOURCE_LASTFM: "Last.fm", SOURCE_LISTENBRAINZ: "ListenBrainz"}
+
+
+def resolve_source(
+    settings: LastShoutSettings,
+    requested: str | None,
+    lastfm_options_given: bool = False,
+    listenbrainz_options_given: bool = False,
+) -> str:
+    """
+    Decide which statistics source to use.
+
+    An explicitly requested source wins. Otherwise the source whose options were given on the
+    command line is used, then ListenBrainz when it is configured, falling back to Last.fm.
+
+    Raises:
+        LastShoutError: If options for both sources were given without --source
+    """
+    if requested:
+        return requested
+    if lastfm_options_given and listenbrainz_options_given:
+        raise LastShoutError(
+            "Both Last.fm and ListenBrainz options were given; use --source to choose one"
+        )
+    if lastfm_options_given:
+        return SOURCE_LASTFM
+    if listenbrainz_options_given:
+        return SOURCE_LISTENBRAINZ
+    if has_listenbrainz_credentials(settings):
+        return SOURCE_LISTENBRAINZ
+    return SOURCE_LASTFM
+
+
+def has_source_credentials(settings: LastShoutSettings, source: str) -> bool:
+    """Check if credentials for the given statistics source are available."""
+    if source == SOURCE_LISTENBRAINZ:
+        return has_listenbrainz_credentials(settings)
+    return has_lastfm_credentials(settings)
+
+
+def get_music_stats(
+    settings: LastShoutSettings, number: int, period: str, source: str = SOURCE_LASTFM
+) -> tuple[list[TopArtist], int | None]:
+    """
+    Get music statistics from the given source.
+
+    Returns:
+        The top artists, and the calendar year they cover when the source reports one
+        (ListenBrainz '12month'), otherwise None.
+    """
     try:
-        return get_top_artist(settings.last_access_key, settings.last_user, number, period)
+        if source == SOURCE_LISTENBRAINZ:
+            stats = get_listenbrainz_top_artists(settings.listenbrainz_user, number, period)
+            return stats.artists, stats.year
+        artists = get_top_artist(settings.last_access_key, settings.last_user, number, period)
+        return artists, None
     except Exception as e:
-        raise LastShoutError(f"Failed to get Last.fm statistics: {e}") from e
+        raise LastShoutError(f"Failed to get {SOURCE_NAMES[source]} statistics: {e}") from e
+
+
+def apply_lastfm_options(settings: LastShoutSettings, opts) -> None:
+    """Apply Last.fm credentials given on the command line to the settings."""
+    if opts.user:
+        settings.last_user = opts.user
+    if opts.last_access_key:
+        settings.last_access_key = opts.last_access_key
+
+
+def apply_listenbrainz_options(settings: LastShoutSettings, opts) -> None:
+    """Apply ListenBrainz credentials given on the command line to the settings."""
+    if opts.listenbrainz_user is not None:
+        # Stripped as when loading settings, so a blank username counts as missing.
+        settings.listenbrainz_user = opts.listenbrainz_user.strip()
+
+
+def apply_bluesky_options(settings: LastShoutSettings, opts) -> None:
+    """Apply Bluesky credentials given on the command line to the settings."""
+    if opts.bluesky_handle:
+        settings.bluesky_handle = opts.bluesky_handle
+    if opts.bluesky_password:
+        settings.bluesky_password = opts.bluesky_password
 
 
 def main() -> int:
     """Main function with improved error handling."""
     try:
-        settings = LastShoutSettings()
-        parser = create_parser()
-        opts = parser.parse_args()
+        opts = parse_args()
+        settings = LastShoutSettings(config_dir=opts.config_dir)
 
         # Handle Mastodon app creation
         if opts.create_mastodon_app:
@@ -249,40 +336,63 @@ def main() -> int:
             print(message)
             return 0 if success else 1
 
-        # Handle Last.fm credentials
-        if opts.user:
-            settings.last_user = opts.user
-        if opts.last_access_key:
-            settings.last_access_key = opts.last_access_key
+        # Saving credentials only applies that service's options, so values given for other
+        # services on the same command line are not written to the configuration file.
         if opts.set_lastfm:
+            apply_lastfm_options(settings, opts)
             save_lastfm_credentials(settings)
             return 0
-
-        if not has_lastfm_credentials(settings):
-            print("Missing Last.fm credentials. Exiting...")
-            return 2
-
-        # Handle Bluesky credentials
-        if opts.bluesky_handle:
-            settings.bluesky_handle = opts.bluesky_handle
-        if opts.bluesky_password:
-            settings.bluesky_password = opts.bluesky_password
+        if opts.set_listenbrainz:
+            apply_listenbrainz_options(settings, opts)
+            save_listenbrainz_credentials(settings)
+            return 0
         if opts.set_bluesky:
+            apply_bluesky_options(settings, opts)
             save_bluesky_credentials(settings)
             return 0
 
-        # Get Last.fm statistics
-        artists = get_music_stats(settings, opts.number, opts.period)
+        # Use credentials given on the command line for this run only
+        apply_lastfm_options(settings, opts)
+        apply_listenbrainz_options(settings, opts)
+        apply_bluesky_options(settings, opts)
+
+        source = resolve_source(
+            settings,
+            opts.source,
+            lastfm_options_given=bool(opts.user or opts.last_access_key),
+            listenbrainz_options_given=opts.listenbrainz_user is not None,
+        )
+        logger.info(f"Using {SOURCE_NAMES[source]} statistics")
+        if not has_source_credentials(settings, source):
+            print(f"Missing {SOURCE_NAMES[source]} credentials. Exiting...")
+            return 2
+
+        # Get music statistics
+        artists, year = get_music_stats(settings, opts.number, opts.period, source)
+        if not artists:
+            raise LastShoutError(
+                f"No {SOURCE_NAMES[source]} artists found for period '{opts.period}'"
+            )
+
+        # Preview instead of posting
+        if opts.dry_run and (opts.toot or opts.skeet):
+            if opts.toot:
+                txt = create_mastodon_txt(artists, opts.period, source, year)
+                print(f"Would post to Mastodon:\n{txt}")
+            if opts.skeet:
+                builder = create_atproto_txt(artists, opts.period, source, year)
+                print(f"Would post to Bluesky:\n{builder.build_text() if builder else ''}")
+            return 0
 
         # Post to social media or print
         if opts.toot:
-            txt = create_mastodon_txt(artists, opts.period)
+            txt = create_mastodon_txt(artists, opts.period, source, year)
             post_toot(settings, txt)
         if opts.skeet:
-            txt = create_atproto_txt(artists, opts.period)
+            txt = create_atproto_txt(artists, opts.period, source, year)
             post_skeet(settings, txt)
         if not opts.toot and not opts.skeet:
-            txt = create_mastodon_txt(artists, opts.period)
+            txt = create_mastodon_txt(artists, opts.period, source, year)
             print(txt)
 
         return 0
@@ -304,7 +414,7 @@ def main() -> int:
         print("\nOperation cancelled by user")
         return 130
     except Exception as e:
-        logger.exception(f"Unexpected error: {e}")
+        logger.exception("Unexpected error")
         print(f"Unexpected error: {e}")
         return 1
 

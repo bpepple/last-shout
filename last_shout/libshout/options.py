@@ -2,15 +2,16 @@
 
 import argparse
 import sys
-from typing import List, Optional
 
 from last_shout import __version__
+
+SOURCE_LASTFM = "lastfm"
+SOURCE_LISTENBRAINZ = "listenbrainz"
+SOURCES = (SOURCE_LASTFM, SOURCE_LISTENBRAINZ)
 
 
 class ValidationError(Exception):
     """Raised when argument validation fails."""
-
-    pass
 
 
 def validate_number(value_: str) -> int:
@@ -35,6 +36,26 @@ def validate_number(value_: str) -> int:
         return num
     except ValueError:
         raise argparse.ArgumentTypeError(f"'{value_}' is not a valid number")
+
+
+def validate_source(value_: str) -> str:
+    """
+    Validate the statistics source argument.
+
+    Args:
+        value_: String value to validate
+
+    Returns:
+        Validated source string
+
+    Raises:
+        argparse.ArgumentTypeError: If validation fails
+    """
+    if value_ not in SOURCES:
+        raise argparse.ArgumentTypeError(
+            f"'{value_}' is not a valid source. Choose from: {', '.join(SOURCES)}"
+        )
+    return value_
 
 
 def validate_period(value_: str) -> str:
@@ -91,8 +112,13 @@ def validate_url(value_: str) -> str:
     return value_.rstrip("/")  # Remove trailing slash
 
 
-class CustomHelpFormatter(argparse.ArgumentDefaultsHelpFormatter):
-    """Custom formatter with improved help text formatting."""
+class CustomHelpFormatter(
+    argparse.ArgumentDefaultsHelpFormatter, argparse.RawDescriptionHelpFormatter
+):
+    """Custom formatter with improved help text formatting.
+
+    Keeps the line breaks in the description and examples epilog.
+    """
 
     def _format_action_invocation(self, action):
         """Format action invocation with better alignment."""
@@ -121,7 +147,7 @@ def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="last-shout",
         description=(
-            "A program to post Last.fm statistics to social media platforms. "
+            "A program to post Last.fm or ListenBrainz statistics to social media platforms.\n"
             "Share your music listening habits on Twitter, Mastodon, and Bluesky."
         ),
         formatter_class=CustomHelpFormatter,
@@ -130,6 +156,8 @@ def create_parser() -> argparse.ArgumentParser:
             "  %(prog)s -u my_username --toot\n"
             "  %(prog)s -n 5 -p 1month --skeet\n"
             "  %(prog)s --set-lastfm\n"
+            "  %(prog)s --listenbrainz-user my_username --set-listenbrainz\n"
+            "  %(prog)s --source listenbrainz --toot\n"
         ),
         add_help=True,
     )
@@ -144,15 +172,38 @@ def create_parser() -> argparse.ArgumentParser:
         help="Save Last.fm credentials to configuration file",
     )
 
+    # ListenBrainz configuration
+    listenbrainz_group = parser.add_argument_group("ListenBrainz Configuration")
+    listenbrainz_group.add_argument(
+        "--listenbrainz-user", metavar="USERNAME", help="ListenBrainz username"
+    )
+    listenbrainz_group.add_argument(
+        "--set-listenbrainz",
+        action="store_true",
+        help="Save ListenBrainz credentials to configuration file",
+    )
+
     # Statistics configuration
     stats_group = parser.add_argument_group("Statistics Configuration")
+    stats_group.add_argument(
+        "-s",
+        "--source",
+        type=validate_source,
+        default=None,
+        metavar="SOURCE",
+        help=(
+            "Where to get statistics from. Options: lastfm, listenbrainz. "
+            "If omitted, the source whose options are given is used, then ListenBrainz "
+            "when configured, otherwise Last.fm"
+        ),
+    )
     stats_group.add_argument(
         "-n",
         "--number",
         type=validate_number,
         default=10,
         metavar="NUM",
-        help="Number of top artists to include (1-1000)",
+        help="Number of top artists to include (1-1000 for Last.fm, 1-100 for ListenBrainz)",
     )
     stats_group.add_argument(
         "-p",
@@ -171,13 +222,13 @@ def create_parser() -> argparse.ArgumentParser:
         "-t",
         "--tweet",
         action="store_true",
-        help="Post Last.fm statistics to Twitter (deprecated)",
+        help="Post music statistics to Twitter (deprecated)",
     )
     posting_group.add_argument(
-        "--toot", action="store_true", help="Post Last.fm statistics to Mastodon"
+        "--toot", action="store_true", help="Post music statistics to Mastodon"
     )
     posting_group.add_argument(
-        "--skeet", action="store_true", help="Post Last.fm statistics to Bluesky"
+        "--skeet", action="store_true", help="Post music statistics to Bluesky"
     )
 
     # Mastodon configuration
@@ -251,6 +302,7 @@ def validate_args(args_: argparse.Namespace) -> None:
         args_.create_mastodon_app,
         args_.create_mastodon_user,
         args_.set_lastfm,
+        args_.set_listenbrainz,
         args_.set_bluesky,
     ]
 
@@ -277,7 +329,7 @@ def validate_args(args_: argparse.Namespace) -> None:
         pass
 
 
-def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """
     Parse command line arguments with validation.
 
@@ -298,5 +350,5 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         return args_
     except ValidationError as e:
         parser.error(str(e))
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         parser.error(f"Argument parsing failed: {e}")

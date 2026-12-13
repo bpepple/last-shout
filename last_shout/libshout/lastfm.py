@@ -1,9 +1,10 @@
 """Function to get users top artists from Last.fm with improved error handling."""
 
 import logging
-from typing import List, Optional
 
 import pylast
+
+from .artist import TopArtist
 
 logger = logging.getLogger(__name__)
 
@@ -11,25 +12,17 @@ logger = logging.getLogger(__name__)
 class LastFMError(Exception):
     """Base exception for Last.fm related errors."""
 
-    pass
-
 
 class AuthenticationError(LastFMError):
     """Raised when Last.fm authentication fails."""
-
-    pass
 
 
 class NetworkError(LastFMError):
     """Raised when network communication with Last.fm fails."""
 
-    pass
-
 
 class UserNotFoundError(LastFMError):
     """Raised when the specified user is not found."""
-
-    pass
 
 
 def validate_period(period: str) -> bool:
@@ -61,7 +54,7 @@ def validate_number(number: int) -> bool:
 
 def get_top_artist(
     last_access_key: str, username: str, number: int, period: str
-) -> List[pylast.TopItem]:
+) -> list[TopArtist]:
     """
     Get the user's top artists from Last.fm with comprehensive error handling.
 
@@ -72,7 +65,7 @@ def get_top_artist(
         period: Time period ('overall', '7day', '1month', '3month', '6month', '12month')
 
     Returns:
-        List of TopItem objects representing the user's top artists
+        List of TopArtist objects representing the user's top artists
 
     Raises:
         LastFMError: Base exception for Last.fm related errors
@@ -127,7 +120,10 @@ def get_top_artist(
 
         # Get top artists
         logger.debug(f"Fetching top {number} artists for period '{period}'")
-        top_artists = user.get_top_artists(period=period, limit=number)
+        top_artists = [
+            TopArtist(name=str(item.item.name), playcount=int(item.weight))
+            for item in user.get_top_artists(period=period, limit=number)
+        ]
 
         logger.info(f"Successfully retrieved {len(top_artists)} artists for user '{username}'")
         return top_artists
@@ -150,11 +146,11 @@ def get_top_artist(
             raise LastFMError(f"Last.fm service error: {e}") from e
 
     except Exception as e:
-        logger.exception(f"Unexpected error getting Last.fm data: {e}")
+        logger.exception("Unexpected error getting Last.fm data")
         raise LastFMError(f"Unexpected error retrieving Last.fm data: {e}") from e
 
 
-def get_user_info(last_access_key: str, username: str) -> Optional[pylast.User]:
+def get_user_info(last_access_key: str, username: str) -> pylast.User | None:
     """
     Get basic user information from Last.fm.
 
