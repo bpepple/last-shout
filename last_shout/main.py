@@ -42,7 +42,7 @@ def has_lastfm_credentials(settings: LastShoutSettings) -> bool:
 
 def has_listenbrainz_credentials(settings: LastShoutSettings) -> bool:
     """Check if ListenBrainz credentials are available."""
-    return bool(settings.listenbrainz_user)
+    return bool(settings.listenbrainz_user.strip())
 
 
 def has_bluesky_credentials(settings: LastShoutSettings) -> bool:
@@ -225,18 +225,30 @@ SOURCE_NAMES = {SOURCE_LASTFM: "Last.fm", SOURCE_LISTENBRAINZ: "ListenBrainz"}
 
 
 def resolve_source(
-    settings: LastShoutSettings, requested: str | None, lastfm_options_given: bool = False
+    settings: LastShoutSettings,
+    requested: str | None,
+    lastfm_options_given: bool = False,
+    listenbrainz_options_given: bool = False,
 ) -> str:
     """
     Decide which statistics source to use.
 
-    An explicitly requested source wins. Otherwise Last.fm is used when Last.fm options were
-    given on the command line, then ListenBrainz when it is configured, falling back to Last.fm.
+    An explicitly requested source wins. Otherwise the source whose options were given on the
+    command line is used, then ListenBrainz when it is configured, falling back to Last.fm.
+
+    Raises:
+        LastShoutError: If options for both sources were given without --source
     """
     if requested:
         return requested
+    if lastfm_options_given and listenbrainz_options_given:
+        raise LastShoutError(
+            "Both Last.fm and ListenBrainz options were given; use --source to choose one"
+        )
     if lastfm_options_given:
         return SOURCE_LASTFM
+    if listenbrainz_options_given:
+        return SOURCE_LISTENBRAINZ
     if has_listenbrainz_credentials(settings):
         return SOURCE_LISTENBRAINZ
     return SOURCE_LASTFM
@@ -279,8 +291,9 @@ def apply_lastfm_options(settings: LastShoutSettings, opts) -> None:
 
 def apply_listenbrainz_options(settings: LastShoutSettings, opts) -> None:
     """Apply ListenBrainz credentials given on the command line to the settings."""
-    if opts.listenbrainz_user:
-        settings.listenbrainz_user = opts.listenbrainz_user
+    if opts.listenbrainz_user is not None:
+        # Stripped as when loading settings, so a blank username counts as missing.
+        settings.listenbrainz_user = opts.listenbrainz_user.strip()
 
 
 def apply_bluesky_options(settings: LastShoutSettings, opts) -> None:
@@ -344,8 +357,12 @@ def main() -> int:
         apply_bluesky_options(settings, opts)
 
         source = resolve_source(
-            settings, opts.source, lastfm_options_given=bool(opts.user or opts.last_access_key)
+            settings,
+            opts.source,
+            lastfm_options_given=bool(opts.user or opts.last_access_key),
+            listenbrainz_options_given=opts.listenbrainz_user is not None,
         )
+        logger.info(f"Using {SOURCE_NAMES[source]} statistics")
         if not has_source_credentials(settings, source):
             print(f"Missing {SOURCE_NAMES[source]} credentials. Exiting...")
             return 2

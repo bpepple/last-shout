@@ -8,6 +8,7 @@ from last_shout.libshout.artist import TopArtist
 from last_shout.libshout.listenbrainz import TopArtistStats
 from last_shout.libshout.settings import LastShoutSettings
 from last_shout.main import (
+    LastShoutError,
     has_lastfm_credentials,
     has_mastodon_app_credentials,
     has_mastodon_user_credentials,
@@ -117,6 +118,38 @@ class TestMain(TestCase):
         self.assertEqual(
             resolve_source(self.config, "listenbrainz", lastfm_options_given=True), "listenbrainz"
         )
+
+    def test_resolve_source_both_options(self):
+        """Options for both sources without --source is an error"""
+        with self.assertRaises(LastShoutError):
+            resolve_source(
+                self.config, None, lastfm_options_given=True, listenbrainz_options_given=True
+            )
+        self.assertEqual(
+            resolve_source(
+                self.config,
+                "listenbrainz",
+                lastfm_options_given=True,
+                listenbrainz_options_given=True,
+            ),
+            "listenbrainz",
+        )
+        self.assertEqual(
+            resolve_source(self.config, None, listenbrainz_options_given=True), "listenbrainz"
+        )
+
+    def test_set_listenbrainz_blank_username(self):
+        """A whitespace-only username isn't saved"""
+        argv = [
+            "last-shout",
+            "--config-dir",
+            self.tmp_dir.name,
+            "--listenbrainz-user",
+            "  ",
+            "--set-listenbrainz",
+        ]
+        with patch("sys.argv", argv):
+            self.assertEqual(last_shout_main(), 2)
 
     def test_set_listenbrainz_only_saves_listenbrainz(self):
         """--set-listenbrainz doesn't persist Last.fm values given on the same command"""

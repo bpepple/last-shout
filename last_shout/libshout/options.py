@@ -188,7 +188,7 @@ def create_parser() -> argparse.ArgumentParser:
         metavar="SOURCE",
         help=(
             "Where to get statistics from. Options: lastfm, listenbrainz. "
-            "If omitted, Last.fm is used when Last.fm options are given, then ListenBrainz "
+            "If omitted, the source whose options are given is used, then ListenBrainz "
             "when configured, otherwise Last.fm"
         ),
     )
