@@ -294,8 +294,8 @@ def apply_bluesky_options(settings: LastShoutSettings, opts) -> None:
 def main() -> int:
     """Main function with improved error handling."""
     try:
-        settings = LastShoutSettings()
         opts = parse_args()
+        settings = LastShoutSettings(config_dir=opts.config_dir)
 
         # Handle Mastodon app creation
         if opts.create_mastodon_app:
@@ -356,6 +356,16 @@ def main() -> int:
             raise LastShoutError(
                 f"No {SOURCE_NAMES[source]} artists found for period '{opts.period}'"
             )
+
+        # Preview instead of posting
+        if opts.dry_run and (opts.toot or opts.skeet):
+            if opts.toot:
+                txt = create_mastodon_txt(artists, opts.period, source, year)
+                print(f"Would post to Mastodon:\n{txt}")
+            if opts.skeet:
+                builder = create_atproto_txt(artists, opts.period, source, year)
+                print(f"Would post to Bluesky:\n{builder.build_text() if builder else ''}")
+            return 0
 
         # Post to social media or print
         if opts.toot:

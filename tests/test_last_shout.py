@@ -4,6 +4,7 @@ import tempfile
 from unittest import TestCase, main
 from unittest.mock import patch
 
+from last_shout.libshout.artist import TopArtist
 from last_shout.libshout.listenbrainz import TopArtistStats
 from last_shout.libshout.settings import LastShoutSettings
 from last_shout.main import (
@@ -122,13 +123,17 @@ class TestMain(TestCase):
         self.config.last_user = "saved_user"
         self.config.save()
 
-        argv = ["last-shout", "-u", "temp_user", "--listenbrainz-user", "lb", "--set-listenbrainz"]
-        with (
-            patch("sys.argv", argv),
-            patch(
-                "last_shout.main.LastShoutSettings", lambda: LastShoutSettings(self.tmp_dir.name)
-            ),
-        ):
+        argv = [
+            "last-shout",
+            "--config-dir",
+            self.tmp_dir.name,
+            "-u",
+            "temp_user",
+            "--listenbrainz-user",
+            "lb",
+            "--set-listenbrainz",
+        ]
+        with patch("sys.argv", argv):
             self.assertEqual(last_shout_main(), 0)
 
         saved = LastShoutSettings(config_dir=self.tmp_dir.name)
@@ -141,9 +146,8 @@ class TestMain(TestCase):
         self.config.save()
 
         with (
-            patch("sys.argv", ["last-shout", "--toot", "--skeet"]),
             patch(
-                "last_shout.main.LastShoutSettings", lambda: LastShoutSettings(self.tmp_dir.name)
+                "sys.argv", ["last-shout", "--config-dir", self.tmp_dir.name, "--toot", "--skeet"]
             ),
             patch(
                 "last_shout.main.get_listenbrainz_top_artists",
@@ -156,6 +160,31 @@ class TestMain(TestCase):
 
         mock_toot.assert_not_called()
         mock_skeet.assert_not_called()
+
+    def test_dry_run_does_not_post(self):
+        """--dry-run prints what would be posted instead of posting"""
+        self.config.listenbrainz_user = "lb"
+        self.config.save()
+
+        argv = ["last-shout", "--config-dir", self.tmp_dir.name, "--dry-run", "--toot", "--skeet"]
+        with (
+            patch("sys.argv", argv),
+            patch(
+                "last_shout.main.get_listenbrainz_top_artists",
+                return_value=TopArtistStats(artists=[TopArtist("Low", 42)]),
+            ),
+            patch("last_shout.main.post_toot") as mock_toot,
+            patch("last_shout.main.post_skeet") as mock_skeet,
+            patch("builtins.print") as mock_print,
+        ):
+            self.assertEqual(last_shout_main(), 0)
+
+        mock_toot.assert_not_called()
+        mock_skeet.assert_not_called()
+        printed = "\n".join(str(c.args[0]) for c in mock_print.call_args_list)
+        self.assertIn("Would post to Mastodon", printed)
+        self.assertIn("Would post to Bluesky", printed)
+        self.assertIn("#listenbrainz artists: Low (42)", printed)
 
 
 if __name__ == "__main__":
