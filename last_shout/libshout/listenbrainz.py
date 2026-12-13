@@ -1,10 +1,11 @@
 """Function to get a user's top artists from ListenBrainz."""
 
 import logging
+from urllib.parse import quote
 
 from liblistenbrainz import ListenBrainz
 from liblistenbrainz.errors import ListenBrainzAPIException, ListenBrainzException
-from requests.exceptions import RequestException
+from requests.exceptions import JSONDecodeError, RequestException
 
 from .artist import TopArtist
 
@@ -77,7 +78,10 @@ def get_top_artists(username: str, number: int, period: str) -> list[TopArtist]:
 
     try:
         logger.debug(f"Fetching top {number} artists for '{username}' ({time_range})")
-        response = client.get_user_artists(username, count=number, time_range=time_range)
+        # liblistenbrainz puts the username into the URL path without encoding it.
+        response = client.get_user_artists(
+            quote(username, safe=""), count=number, time_range=time_range
+        )
     except ListenBrainzAPIException as e:
         if e.status_code == 404:
             raise UserNotFoundError(f"ListenBrainz user '{username}' not found") from e
@@ -86,6 +90,9 @@ def get_top_artists(username: str, number: int, period: str) -> list[TopArtist]:
         ) from e
     except ListenBrainzException as e:
         raise ListenBrainzError(f"ListenBrainz error: {e}") from e
+    except JSONDecodeError as e:
+        # A subclass of RequestException, but the connection itself worked.
+        raise ListenBrainzError(f"Unexpected response from ListenBrainz: {e}") from e
     except RequestException as e:
         raise NetworkError(f"Failed to connect to ListenBrainz: {e}") from e
 
