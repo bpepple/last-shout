@@ -4,7 +4,8 @@ from datetime import datetime
 
 from atproto import client_utils
 from atproto_client.utils import TextBuilder
-from pylast import TopItem
+
+from .artist import TopArtist
 
 MUSICAL_NOTE = "\u266a"
 
@@ -46,13 +47,13 @@ def periods_to_string(period: str) -> str:
     return result
 
 
-def _format_artists(artists: list[TopItem]) -> str:
+def _format_artists(artists: list[TopArtist]) -> str:
     """
     Format a list of artists into a comma-separated string with
     an ampersand before the last artist.
 
     Args:
-        artists: List of TopItem objects representing artists
+        artists: List of TopArtist objects
 
     Returns:
         Formatted string of artists with play counts
@@ -69,13 +70,11 @@ def _format_artists(artists: list[TopItem]) -> str:
     try:
         artist_strings = []
         for artist in artists:
-            if not hasattr(artist, "item") or not hasattr(artist.item, "name"):
-                raise ValueError("Invalid artist object structure")
-            if not hasattr(artist, "weight"):
-                raise ValueError("Artist missing weight attribute")
+            if not isinstance(artist, TopArtist):
+                raise TypeError("Invalid artist object structure")
 
-            name = str(artist.item.name).strip()
-            weight = str(artist.weight).strip()
+            name = str(artist.name).strip()
+            weight = str(artist.playcount).strip()
 
             if not name:
                 continue  # Skip artists with empty names
@@ -95,12 +94,12 @@ def _format_artists(artists: list[TopItem]) -> str:
         raise ValueError(f"Invalid artist data structure: {e}") from e
 
 
-def create_mastodon_txt(artists: list[TopItem], period: str) -> str:
+def create_mastodon_txt(artists: list[TopArtist], period: str) -> str:
     """
     Create a Mastodon post string with the list of top artists.
 
     Args:
-        artists: List of TopItem objects representing artists
+        artists: List of TopArtist objects
         period: Time period code
 
     Returns:
@@ -123,7 +122,7 @@ def create_mastodon_txt(artists: list[TopItem], period: str) -> str:
         if not formatted_artists:
             return ""
 
-        total = len([a for a in artists if hasattr(a, "item") and hasattr(a.item, "name")])
+        total = len([a for a in artists if str(a.name).strip()])
 
         header = f"{MUSICAL_NOTE} My {period_string} Top {total} #lastfm artists: "
         return f"{header}{formatted_artists}"
@@ -134,12 +133,12 @@ def create_mastodon_txt(artists: list[TopItem], period: str) -> str:
         raise ValueError(f"Failed to create Mastodon text: {e}") from e
 
 
-def create_atproto_txt(artists: list[TopItem], period: str) -> TextBuilder | None:
+def create_atproto_txt(artists: list[TopArtist], period: str) -> TextBuilder | None:
     """
     Create an AT Protocol post with the list of top artists.
 
     Args:
-        artists: List of TopItem objects representing artists
+        artists: List of TopArtist objects
         period: Time period code
 
     Returns:
@@ -162,7 +161,7 @@ def create_atproto_txt(artists: list[TopItem], period: str) -> TextBuilder | Non
         if not formatted_artists:
             return None
 
-        total = len([a for a in artists if hasattr(a, "item") and hasattr(a.item, "name")])
+        total = len([a for a in artists if str(a.name).strip()])
 
         txt_builder = (
             client_utils.TextBuilder()
