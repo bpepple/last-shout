@@ -4,7 +4,8 @@
 [![PyPI - Python](https://img.shields.io/pypi/pyversions/last-shout.svg)](https://pypi.org/project/last-shout/)
 [![Pre-Commit](https://img.shields.io/badge/Pre--Commit-Enabled-informational?logo=pre-commit)](https://github.com/pre-commit/pre-commit)
 
-A command line tool to toot a user's top artist statistics from Last.fm to Mastodon.
+A command line tool to post a user's top artist statistics from [ListenBrainz](https://listenbrainz.org) or
+[Last.fm](https://www.last.fm) to Mastodon and/or Bluesky.
 
 ## Installation
 
@@ -16,8 +17,27 @@ pipx install last-shout
 
 ## Getting started
 
-In order to use Last-Shout, you need at a minimum to get authentication keys for [Last.fm](https://www.last.fm) and
-Mastodon.
+In order to use Last-Shout, you need a music statistics source (ListenBrainz or Last.fm) and at least one place to
+post to (Mastodon or Bluesky).
+
+### ListenBrainz
+
+ListenBrainz statistics are public, so only your username is needed:
+
+```bash
+last-shout --listenbrainz-user YOUR_USERNAME --set-listenbrainz
+```
+
+Once a ListenBrainz username is saved it is used by default. Use `--source lastfm` or `--source listenbrainz` to pick a
+source explicitly. ListenBrainz returns at most 100 artists, and its periods are calendar based: `7day` is the last full
+week, `1month` the last full month, `3month` the last full quarter, `6month` the last half year, and `12month` the
+current year so far. ListenBrainz calculates statistics periodically, so a new account may have none yet.
+
+### Last.fm
+
+```bash
+last-shout --user YOUR_USERNAME --last-access-key YOUR_API_KEY --set-lastfm
+```
 
 ## Help
 

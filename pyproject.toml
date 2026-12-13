@@ -1,7 +1,7 @@
 [project]
 name = "last-shout"
 version = "0.10.2"
-description = "Post Last.fm statistics to Twitter and/or Mastodon"
+description = "Post ListenBrainz or Last.fm statistics to Mastodon and/or Bluesky"
 readme = "README.md"
 authors = [
     {name = "Brian Pepple", email = "bdpepple@gmail.com"},
@@ -32,6 +32,7 @@ classifiers = [
 ]
 keywords = [
     "lastfm",
+    "listenbrainz",
     "twitter",
     "python",
     "music",
