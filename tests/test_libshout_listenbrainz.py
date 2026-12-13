@@ -1,0 +1,85 @@
+"""Tests for the ListenBrainz statistics source"""
+
+from unittest import TestCase, main
+from unittest.mock import patch
+
+from liblistenbrainz.errors import ListenBrainzAPIException
+from requests.exceptions import ConnectionError as RequestsConnectionError
+
+from last_shout.libshout.artist import TopArtist
+from last_shout.libshout.listenbrainz import (
+    ListenBrainzError,
+    NetworkError,
+    StatisticsNotAvailableError,
+    UserNotFoundError,
+    get_top_artists,
+)
+
+PAYLOAD = {
+    "payload": {
+        "artists": [
+            {"artist_name": "Low", "listen_count": 42, "artist_mbids": []},
+            {"artist_name": "Slint", "listen_count": 7, "artist_mbids": []},
+        ],
+        "range": "week",
+        "user_id": "test",
+    }
+}
+
+CLIENT = "last_shout.libshout.listenbrainz.ListenBrainz"
+
+
+class TestListenBrainz(TestCase):
+    @patch(CLIENT)
+    def test_get_top_artists(self, mock_client):
+        mock_client.return_value.get_user_artists.return_value = PAYLOAD
+        result = get_top_artists("test", 2, "7day")
+        self.assertEqual(result, [TopArtist("Low", 42), TopArtist("Slint", 7)])
+        mock_client.return_value.get_user_artists.assert_called_once_with(
+            "test", count=2, time_range="week"
+        )
+
+    @patch(CLIENT)
+    def test_period_mapping(self, mock_client):
+        mock_client.return_value.get_user_artists.return_value = PAYLOAD
+        get_top_artists("test", 5, "12month")
+        _, kwargs = mock_client.return_value.get_user_artists.call_args
+        self.assertEqual(kwargs["time_range"], "this_year")
+
+    @patch(CLIENT)
+    def test_stats_not_calculated(self, mock_client):
+        mock_client.return_value.get_user_artists.return_value = None
+        with self.assertRaises(StatisticsNotAvailableError):
+            get_top_artists("test", 5, "7day")
+
+    @patch(CLIENT)
+    def test_user_not_found(self, mock_client):
+        mock_client.return_value.get_user_artists.side_effect = ListenBrainzAPIException(404)
+        with self.assertRaises(UserNotFoundError):
+            get_top_artists("nobody", 5, "7day")
+
+    @patch(CLIENT)
+    def test_api_error(self, mock_client):
+        mock_client.return_value.get_user_artists.side_effect = ListenBrainzAPIException(
+            500, "boom"
+        )
+        with self.assertRaises(ListenBrainzError):
+            get_top_artists("test", 5, "7day")
+
+    @patch(CLIENT)
+    def test_network_error(self, mock_client):
+        mock_client.return_value.get_user_artists.side_effect = RequestsConnectionError()
+        with self.assertRaises(NetworkError):
+            get_top_artists("test", 5, "7day")
+
+    def test_invalid_arguments(self):
+        with self.assertRaises(ValueError):
+            get_top_artists("", 5, "7day")
+        with self.assertRaises(ValueError):
+            get_top_artists("test", 101, "7day")
+        with self.assertRaises(ValueError):
+            get_top_artists("test", 5, "2week")
+
+
+if __name__ == "__main__":
+    main()

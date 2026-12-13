@@ -1,0 +1,107 @@
+"""Function to get a user's top artists from ListenBrainz."""
+
+import logging
+
+from liblistenbrainz import ListenBrainz
+from liblistenbrainz.errors import ListenBrainzAPIException, ListenBrainzException
+from requests.exceptions import RequestException
+
+from .artist import TopArtist
+
+logger = logging.getLogger(__name__)
+
+# ListenBrainz returns at most this many entities per stats request.
+MAX_ARTISTS = 100
+
+# Map last-shout's period codes to ListenBrainz stats time ranges. ListenBrainz ranges are
+# calendar based: 'week', 'month', 'quarter' and 'half_yearly' cover the last complete period,
+# while 'this_year' covers the current year so far (matching the label used in posts).
+PERIOD_TO_RANGE: dict[str, str] = {
+    "overall": "all_time",
+    "7day": "week",
+    "1month": "month",
+    "3month": "quarter",
+    "6month": "half_yearly",
+    "12month": "this_year",
+}
+
+
+class ListenBrainzError(Exception):
+    """Base exception for ListenBrainz related errors."""
+
+
+class UserNotFoundError(ListenBrainzError):
+    """Raised when the specified user is not found."""
+
+
+class NetworkError(ListenBrainzError):
+    """Raised when network communication with ListenBrainz fails."""
+
+
+class StatisticsNotAvailableError(ListenBrainzError):
+    """Raised when ListenBrainz has not yet calculated statistics for the user."""
+
+
+def get_top_artists(username: str, number: int, period: str) -> list[TopArtist]:
+    """
+    Get the user's top artists from ListenBrainz.
+
+    Args:
+        username: ListenBrainz username
+        number: Number of artists to retrieve (1-100)
+        period: Time period ('overall', '7day', '1month', '3month', '6month', '12month')
+
+    Returns:
+        List of TopArtist objects, sorted by descending play count
+
+    Raises:
+        ValueError: If parameters are invalid
+        UserNotFoundError: If the username doesn't exist
+        StatisticsNotAvailableError: If statistics haven't been calculated yet
+        NetworkError: If network communication fails
+        ListenBrainzError: For other ListenBrainz errors
+    """
+    if not isinstance(username, str) or not username.strip():
+        raise ValueError("username must be a non-empty string")
+
+    if not isinstance(number, int) or not 1 <= number <= MAX_ARTISTS:
+        raise ValueError(f"number must be between 1 and {MAX_ARTISTS} for ListenBrainz")
+
+    time_range = PERIOD_TO_RANGE.get(period)
+    if time_range is None:
+        valid_periods = ", ".join(PERIOD_TO_RANGE)
+        raise ValueError(f"Invalid period '{period}'. Valid periods: {valid_periods}")
+
+    username = username.strip()
+    client = ListenBrainz()
+
+    try:
+        logger.debug(f"Fetching top {number} artists for '{username}' ({time_range})")
+        response = client.get_user_artists(username, count=number, time_range=time_range)
+    except ListenBrainzAPIException as e:
+        if e.status_code == 404:
+            raise UserNotFoundError(f"ListenBrainz user '{username}' not found") from e
+        raise ListenBrainzError(
+            f"ListenBrainz API error ({e.status_code}): {e.message or 'no details'}"
+        ) from e
+    except ListenBrainzException as e:
+        raise ListenBrainzError(f"ListenBrainz error: {e}") from e
+    except RequestException as e:
+        raise NetworkError(f"Failed to connect to ListenBrainz: {e}") from e
+
+    # liblistenbrainz returns None when the API answers 204 (stats not calculated yet).
+    if response is None:
+        raise StatisticsNotAvailableError(
+            f"ListenBrainz has not calculated '{time_range}' statistics for '{username}' yet"
+        )
+
+    try:
+        artists = [
+            TopArtist(name=a["artist_name"], playcount=int(a["listen_count"]))
+            for a in response["payload"]["artists"]
+        ]
+    except (KeyError, TypeError, ValueError) as e:
+        raise ListenBrainzError(f"Unexpected response from ListenBrainz: {e}") from e
+
+    logger.info(f"Successfully retrieved {len(artists)} artists for user '{username}'")
+    return artists

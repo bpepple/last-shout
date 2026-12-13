@@ -42,6 +42,7 @@ dependencies = [
     "pylast>=5.3.0",
     "pyxdg>=0.28",
     "atproto>=0.0.65",
+    "liblistenbrainz>=0.7.0",
 ]
 
 [dependency-groups]
@@ -95,7 +96,7 @@ multi_line_output = 3
 line_length = 100
 default_section = "THIRDPARTY"
 known_first_party = []
-known_third_party = ["atproto", "atproto_client", "atproto_core", "mastodon", "pylast", "xdg"]
+known_third_party = ["atproto", "atproto_client", "atproto_core", "liblistenbrainz", "mastodon", "pylast", "requests", "xdg"]
 
 [tool.coverage.run]
 source = ["last_shout"]
