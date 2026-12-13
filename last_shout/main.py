@@ -2,6 +2,7 @@
 
 import logging
 import sys
+from datetime import date
 
 from atproto import Client
 from atproto_core.exceptions import AtProtocolError
@@ -9,7 +10,10 @@ from mastodon import Mastodon, MastodonError, MastodonIllegalArgumentError
 
 from .libshout.artist import TopArtist
 from .libshout.lastfm import get_top_artist
-from .libshout.listenbrainz import get_top_artists as get_listenbrainz_top_artists
+from .libshout.listenbrainz import (
+    get_top_artists as get_listenbrainz_top_artists,
+    uses_last_full_year,
+)
 from .libshout.options import SOURCE_LASTFM, SOURCE_LISTENBRAINZ, parse_args
 from .libshout.settings import LastShoutSettings
 from .libshout.utils import create_atproto_txt, create_mastodon_txt
@@ -250,12 +254,18 @@ def has_source_credentials(settings: LastShoutSettings, source: str) -> bool:
 
 
 def get_music_stats(
-    settings: LastShoutSettings, number: int, period: str, source: str = SOURCE_LASTFM
+    settings: LastShoutSettings,
+    number: int,
+    period: str,
+    source: str = SOURCE_LASTFM,
+    today: date | None = None,
 ) -> list[TopArtist]:
     """Get music statistics from the given source."""
     try:
         if source == SOURCE_LISTENBRAINZ:
-            return get_listenbrainz_top_artists(settings.listenbrainz_user, number, period)
+            return get_listenbrainz_top_artists(
+                settings.listenbrainz_user, number, period, today=today
+            )
         return get_top_artist(settings.last_access_key, settings.last_user, number, period)
     except Exception as e:
         raise LastShoutError(f"Failed to get {SOURCE_NAMES[source]} statistics: {e}") from e
@@ -343,21 +353,29 @@ def main() -> int:
             return 2
 
         # Get music statistics
-        artists = get_music_stats(settings, opts.number, opts.period, source)
+        today = date.today()
+        artists = get_music_stats(settings, opts.number, opts.period, source, today)
         if not artists:
             raise LastShoutError(
                 f"No {SOURCE_NAMES[source]} artists found for period '{opts.period}'"
             )
 
+        # ListenBrainz '12month' stats cover the last full year in January; label them so.
+        year = (
+            today.year - 1
+            if source == SOURCE_LISTENBRAINZ and uses_last_full_year(opts.period, today)
+            else None
+        )
+
         # Post to social media or print
         if opts.toot:
-            txt = create_mastodon_txt(artists, opts.period, source)
+            txt = create_mastodon_txt(artists, opts.period, source, year)
             post_toot(settings, txt)
         if opts.skeet:
-            txt = create_atproto_txt(artists, opts.period, source)
+            txt = create_atproto_txt(artists, opts.period, source, year)
             post_skeet(settings, txt)
         if not opts.toot and not opts.skeet:
-            txt = create_mastodon_txt(artists, opts.period, source)
+            txt = create_mastodon_txt(artists, opts.period, source, year)
             print(txt)
 
         return 0

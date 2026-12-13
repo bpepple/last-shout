@@ -13,6 +13,10 @@ class TestUtilities(TestCase):
         result = periods_to_string("7day")
         self.assertEqual(result, "Weekly")
 
+    def test_periods_to_string_year(self):
+        self.assertEqual(periods_to_string("12month", 2026), "2026")
+        self.assertEqual(periods_to_string("7day", 2026), "Weekly")
+
     def test_create_mastodon_txt(self):
         artists = [TopArtist("Low", 42), TopArtist("Slint", 7)]
         result = create_mastodon_txt(artists, "7day")

@@ -1,5 +1,6 @@
 """Tests for the ListenBrainz statistics source"""
 
+from datetime import date
 from unittest import TestCase, main
 from unittest.mock import patch
 
@@ -43,6 +44,17 @@ class TestListenBrainz(TestCase):
     def test_period_mapping(self, mock_client):
         mock_client.return_value.get_user_artists.return_value = PAYLOAD
         get_top_artists("test", 5, "12month")
+        _, kwargs = mock_client.return_value.get_user_artists.call_args
+        self.assertEqual(kwargs["time_range"], "this_year")
+
+    @patch(CLIENT)
+    def test_12month_uses_last_full_year_in_january(self, mock_client):
+        mock_client.return_value.get_user_artists.return_value = PAYLOAD
+        get_top_artists("test", 5, "12month", today=date(2027, 1, 2))
+        _, kwargs = mock_client.return_value.get_user_artists.call_args
+        self.assertEqual(kwargs["time_range"], "year")
+
+        get_top_artists("test", 5, "12month", today=date(2026, 12, 13))
         _, kwargs = mock_client.return_value.get_user_artists.call_args
         self.assertEqual(kwargs["time_range"], "this_year")
 

@@ -1,6 +1,7 @@
 """Function to get a user's top artists from ListenBrainz."""
 
 import logging
+from datetime import date
 from urllib.parse import quote
 
 from liblistenbrainz import ListenBrainz
@@ -17,6 +18,8 @@ MAX_ARTISTS = 100
 # Map last-shout's period codes to ListenBrainz stats time ranges. ListenBrainz ranges are
 # calendar based: 'week', 'month', 'quarter' and 'half_yearly' cover the last complete period,
 # while 'this_year' covers the current year so far (matching the label used in posts).
+# In January '12month' uses 'year', the last full calendar year, instead (see
+# uses_last_full_year()).
 PERIOD_TO_RANGE: dict[str, str] = {
     "overall": "all_time",
     "7day": "week",
@@ -43,7 +46,27 @@ class StatisticsNotAvailableError(ListenBrainzError):
     """Raised when ListenBrainz has not yet calculated statistics for the user."""
 
 
-def get_top_artists(username: str, number: int, period: str) -> list[TopArtist]:
+def uses_last_full_year(period: str, today: date | None = None) -> bool:
+    """
+    Whether '12month' should cover the last full calendar year instead of the current one.
+
+    In January the current year has barely started, so its statistics are empty or not yet
+    calculated. Posts made then are about the year that just ended.
+
+    Args:
+        period: Time period code
+        today: The current date (defaults to today)
+
+    Returns:
+        True if the last full calendar year should be used
+    """
+    today = today or date.today()
+    return period == "12month" and today.month == 1
+
+
+def get_top_artists(
+    username: str, number: int, period: str, today: date | None = None
+) -> list[TopArtist]:
     """
     Get the user's top artists from ListenBrainz.
 
@@ -51,6 +74,7 @@ def get_top_artists(username: str, number: int, period: str) -> list[TopArtist]:
         username: ListenBrainz username
         number: Number of artists to retrieve (1-100)
         period: Time period ('overall', '7day', '1month', '3month', '6month', '12month')
+        today: The current date, used to choose the year for '12month' (defaults to today)
 
     Returns:
         List of TopArtist objects, sorted by descending play count
@@ -72,6 +96,8 @@ def get_top_artists(username: str, number: int, period: str) -> list[TopArtist]:
     if time_range is None:
         valid_periods = ", ".join(PERIOD_TO_RANGE)
         raise ValueError(f"Invalid period '{period}'. Valid periods: {valid_periods}")
+    if uses_last_full_year(period, today):
+        time_range = "year"
 
     username = username.strip()
     client = ListenBrainz()

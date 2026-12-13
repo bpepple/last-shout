@@ -21,12 +21,13 @@ PERIOD_MAP: dict[str, str] = {
 }
 
 
-def periods_to_string(period: str) -> str:
+def periods_to_string(period: str, year: int | None = None) -> str:
     """
     Convert a time period code to a user-friendly string.
 
     Args:
         period: Time period code (e.g., '7day', '1month')
+        year: Year to label '12month' with (defaults to the current year)
 
     Returns:
         User-friendly string representation of the period
@@ -44,6 +45,9 @@ def periods_to_string(period: str) -> str:
     if result is None:
         valid_periods = ", ".join(PERIOD_MAP.keys())
         raise ValueError(f"Unknown period '{period}'. Valid periods: {valid_periods}")
+
+    if period == "12month" and year is not None:
+        return str(year)
 
     return result
 
@@ -96,7 +100,10 @@ def _format_artists(artists: list[TopArtist]) -> str:
 
 
 def create_mastodon_txt(
-    artists: list[TopArtist], period: str, hashtag: str = DEFAULT_HASHTAG
+    artists: list[TopArtist],
+    period: str,
+    hashtag: str = DEFAULT_HASHTAG,
+    year: int | None = None,
 ) -> str:
     """
     Create a Mastodon post string with the list of top artists.
@@ -105,6 +112,7 @@ def create_mastodon_txt(
         artists: List of TopArtist objects
         period: Time period code
         hashtag: Hashtag (without '#') naming the statistics source
+        year: Year to label '12month' with (defaults to the current year)
 
     Returns:
         Formatted Mastodon post text
@@ -120,7 +128,7 @@ def create_mastodon_txt(
         return ""
 
     try:
-        period_string = periods_to_string(period)
+        period_string = periods_to_string(period, year)
         formatted_artists = _format_artists(artists)
 
         if not formatted_artists:
@@ -138,7 +146,10 @@ def create_mastodon_txt(
 
 
 def create_atproto_txt(
-    artists: list[TopArtist], period: str, hashtag: str = DEFAULT_HASHTAG
+    artists: list[TopArtist],
+    period: str,
+    hashtag: str = DEFAULT_HASHTAG,
+    year: int | None = None,
 ) -> TextBuilder | None:
     """
     Create an AT Protocol post with the list of top artists.
@@ -147,6 +158,7 @@ def create_atproto_txt(
         artists: List of TopArtist objects
         period: Time period code
         hashtag: Hashtag (without '#') naming the statistics source
+        year: Year to label '12month' with (defaults to the current year)
 
     Returns:
         TextBuilder object for AT Protocol post, or None if no valid artists
@@ -162,7 +174,7 @@ def create_atproto_txt(
         return None
 
     try:
-        period_string = periods_to_string(period)
+        period_string = periods_to_string(period, year)
         formatted_artists = _format_artists(artists)
 
         if not formatted_artists:
