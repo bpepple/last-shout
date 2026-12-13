@@ -167,6 +167,8 @@ def post_toot(settings: LastShoutSettings, music_stats_txt: str) -> None:
     """Post Last.fm statistics to Mastodon."""
     if not has_mastodon_app_credentials(settings) or not has_mastodon_user_credentials(settings):
         raise CredentialsError("Missing Mastodon credentials")
+    if not music_stats_txt:
+        raise PostingError("Nothing to post to Mastodon")
 
     try:
         status = _send_toot(settings, music_stats_txt)
@@ -181,6 +183,8 @@ def post_skeet(settings: LastShoutSettings, music_stats_txt) -> None:
     """Post Last.fm statistics to Bluesky."""
     if not has_bluesky_credentials(settings):
         raise CredentialsError("Missing Bluesky credentials")
+    if not music_stats_txt:
+        raise PostingError("Nothing to post to Bluesky")
 
     try:
         client = Client()
@@ -340,6 +344,10 @@ def main() -> int:
 
         # Get music statistics
         artists = get_music_stats(settings, opts.number, opts.period, source)
+        if not artists:
+            raise LastShoutError(
+                f"No {SOURCE_NAMES[source]} artists found for period '{opts.period}'"
+            )
 
         # Post to social media or print
         if opts.toot:

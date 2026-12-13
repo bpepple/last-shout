@@ -134,6 +134,25 @@ class TestMain(TestCase):
         self.assertEqual(saved.listenbrainz_user, "lb")
         self.assertEqual(saved.last_user, "saved_user")
 
+    def test_no_artists_does_not_post(self):
+        """An empty artist list is an error and nothing is posted"""
+        self.config.listenbrainz_user = "lb"
+        self.config.save()
+
+        with (
+            patch("sys.argv", ["last-shout", "--toot", "--skeet"]),
+            patch(
+                "last_shout.main.LastShoutSettings", lambda: LastShoutSettings(self.tmp_dir.name)
+            ),
+            patch("last_shout.main.get_listenbrainz_top_artists", return_value=[]),
+            patch("last_shout.main.post_toot") as mock_toot,
+            patch("last_shout.main.post_skeet") as mock_skeet,
+        ):
+            self.assertEqual(last_shout_main(), 1)
+
+        mock_toot.assert_not_called()
+        mock_skeet.assert_not_called()
+
 
 if __name__ == "__main__":
     main()
