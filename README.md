@@ -47,32 +47,71 @@ posts are labelled with the calendar year the statistics cover.
 ## Help
 
 ```bash
- usage: last-shout [-h] [-u USER] [--last-access-key LAST_ACCESS_KEY] [--set-lastfm] [-n NUMBER] [-p PERIOD] [-t] [--bluesky-handle BLUESKY_HANDLE] [--bluesky-password BLUESKY_PASSWORD] [--set-bluesky] [--create-mastodon-app]
-                  [--create-mastodon-user] [--toot] [--skeet] [--version]
+usage: last-shout [-h] [-u USERNAME] [--last-access-key KEY] [--set-lastfm] [--listenbrainz-user USERNAME]
+                  [--set-listenbrainz] [-s SOURCE] [-n NUM] [-p PERIOD] [-t] [--toot] [--skeet]
+                  [--create-mastodon-app] [--create-mastodon-user] [--mastodon-instance URL] [--bluesky-handle HANDLE]
+                  [--bluesky-password PASSWORD] [--set-bluesky] [--config-dir PATH] [--dry-run] [-v] [--version]
 
- A program to post last.fm statistics to Twitter and/or Mastodon.
+A program to post Last.fm or ListenBrainz statistics to social media platforms.
+Share your music listening habits on Twitter, Mastodon, and Bluesky.
 
- options:
+options:
   -h, --help            show this help message and exit
-  -u, --user USER       Last.fm username (default: None)
-  --last-access-key LAST_ACCESS_KEY
-                        Last.fm access key (default: None)
-  --set-lastfm          Set Last.fm credentials (default: False)
-  -n, --number NUMBER   Number of last.fm top artists (default: 10)
-  -p, --period PERIOD   The time period over which to retrieve top artists. Options are: overall | 7day | 1month | 3month | 6month | 12month (default: 7day)
-  -t, --tweet           Post Last.fm stats to Twitter (default: False)
-  --bluesky-handle BLUESKY_HANDLE
-                        Bluesky handle (default: None)
-  --bluesky-password BLUESKY_PASSWORD
-                        Bluesky password (default: None)
-  --set-bluesky         Set Bluesky credentials (default: False)
+
+Last.fm Configuration:
+  -u USERNAME, --user USERNAME
+                        Last.fm username (default: None)
+  --last-access-key KEY
+                        Last.fm API access key (default: None)
+  --set-lastfm          Save Last.fm credentials to configuration file (default: False)
+
+ListenBrainz Configuration:
+  --listenbrainz-user USERNAME
+                        ListenBrainz username (default: None)
+  --set-listenbrainz    Save ListenBrainz credentials to configuration file (default: False)
+
+Statistics Configuration:
+  -s SOURCE, --source SOURCE
+                        Where to get statistics from. Options: lastfm, listenbrainz. If omitted, the source whose
+                        options are given is used, then ListenBrainz when configured, otherwise Last.fm (default:
+                        None)
+  -n NUM, --number NUM  Number of top artists to include (1-1000 for Last.fm, 1-100 for ListenBrainz) (default: 10)
+  -p PERIOD, --period PERIOD
+                        Time period for top artists. Options: overall, 7day, 1month, 3month, 6month, 12month (default:
+                        7day)
+
+Social Media Posting:
+  -t, --tweet           Post music statistics to Twitter (deprecated) (default: False)
+  --toot                Post music statistics to Mastodon (default: False)
+  --skeet               Post music statistics to Bluesky (default: False)
+
+Mastodon Configuration:
   --create-mastodon-app
-                        Create mastodon application (default: False)
+                        Create and register a new Mastodon application (default: False)
   --create-mastodon-user
-                        Create Mastodon user token (default: False)
-  --toot                Post Last.fm stats to Mastodon (default: False)
-  --skeet               Post Last.fm stats to Bluesky (default: False)
-  --version             Show the version number and exit
+                        Generate Mastodon user access token (default: False)
+  --mastodon-instance URL
+                        Mastodon instance URL (e.g., https://mastodon.social) (default: None)
+
+Bluesky Configuration:
+  --bluesky-handle HANDLE
+                        Bluesky handle (e.g., user.bsky.social) (default: None)
+  --bluesky-password PASSWORD
+                        Bluesky password or app password (default: None)
+  --set-bluesky         Save Bluesky credentials to configuration file (default: False)
+
+General Options:
+  --config-dir PATH     Custom configuration directory path (default: None)
+  --dry-run             Show what would be posted without actually posting (default: False)
+  -v, --verbose         Enable verbose logging output (default: False)
+  --version             Show version number and exit
+
+Examples:
+  last-shout -u my_username --toot
+  last-shout -n 5 -p 1month --skeet
+  last-shout --set-lastfm
+  last-shout --listenbrainz-user my_username --set-listenbrainz
+  last-shout --source listenbrainz --toot
 ```
 
 ## Set Systemd Timer

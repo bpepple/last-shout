@@ -112,8 +112,13 @@ def validate_url(value_: str) -> str:
     return value_.rstrip("/")  # Remove trailing slash
 
 
-class CustomHelpFormatter(argparse.ArgumentDefaultsHelpFormatter):
-    """Custom formatter with improved help text formatting."""
+class CustomHelpFormatter(
+    argparse.ArgumentDefaultsHelpFormatter, argparse.RawDescriptionHelpFormatter
+):
+    """Custom formatter with improved help text formatting.
+
+    Keeps the line breaks in the description and examples epilog.
+    """
 
     def _format_action_invocation(self, action):
         """Format action invocation with better alignment."""
@@ -142,7 +147,7 @@ def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="last-shout",
         description=(
-            "A program to post Last.fm or ListenBrainz statistics to social media platforms. "
+            "A program to post Last.fm or ListenBrainz statistics to social media platforms.\n"
             "Share your music listening habits on Twitter, Mastodon, and Bluesky."
         ),
         formatter_class=CustomHelpFormatter,
@@ -217,13 +222,13 @@ def create_parser() -> argparse.ArgumentParser:
         "-t",
         "--tweet",
         action="store_true",
-        help="Post Last.fm statistics to Twitter (deprecated)",
+        help="Post music statistics to Twitter (deprecated)",
     )
     posting_group.add_argument(
-        "--toot", action="store_true", help="Post Last.fm statistics to Mastodon"
+        "--toot", action="store_true", help="Post music statistics to Mastodon"
     )
     posting_group.add_argument(
-        "--skeet", action="store_true", help="Post Last.fm statistics to Bluesky"
+        "--skeet", action="store_true", help="Post music statistics to Bluesky"
     )
 
     # Mastodon configuration

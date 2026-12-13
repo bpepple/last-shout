@@ -164,7 +164,7 @@ def _send_toot(settings: LastShoutSettings, toot_text: str):
 
 
 def post_toot(settings: LastShoutSettings, music_stats_txt: str) -> None:
-    """Post Last.fm statistics to Mastodon."""
+    """Post music statistics to Mastodon."""
     if not has_mastodon_app_credentials(settings) or not has_mastodon_user_credentials(settings):
         raise CredentialsError("Missing Mastodon credentials")
     if not music_stats_txt:
@@ -180,7 +180,7 @@ def post_toot(settings: LastShoutSettings, music_stats_txt: str) -> None:
 
 
 def post_skeet(settings: LastShoutSettings, music_stats_txt) -> None:
-    """Post Last.fm statistics to Bluesky."""
+    """Post music statistics to Bluesky."""
     if not has_bluesky_credentials(settings):
         raise CredentialsError("Missing Bluesky credentials")
     if not music_stats_txt:
