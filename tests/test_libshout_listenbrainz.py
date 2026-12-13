@@ -4,11 +4,19 @@ from datetime import date
 from unittest import TestCase, main
 from unittest.mock import patch
 
+from liblistenbrainz import ListenBrainz
 from liblistenbrainz.errors import ListenBrainzAPIException
-from requests.exceptions import ConnectionError as RequestsConnectionError, JSONDecodeError
+from requests import Response
+from requests.adapters import HTTPAdapter
+from requests.exceptions import (
+    ConnectionError as RequestsConnectionError,
+    JSONDecodeError,
+    RetryError,
+)
 
 from last_shout.libshout.artist import TopArtist
 from last_shout.libshout.listenbrainz import (
+    REQUEST_TIMEOUT,
     ListenBrainzError,
     NetworkError,
     StatisticsNotAvailableError,
@@ -97,6 +105,25 @@ class TestListenBrainz(TestCase):
         get_top_artists("a/b?c", 5, "7day")
         args, _ = mock_client.return_value.get_user_artists.call_args
         self.assertEqual(args[0], "a%2Fb%3Fc")
+
+    @patch(CLIENT)
+    def test_retries_exhausted(self, mock_client):
+        mock_client.return_value.get_user_artists.side_effect = RetryError()
+        with self.assertRaises(ListenBrainzError) as ctx:
+            get_top_artists("test", 5, "7day")
+        self.assertNotIsInstance(ctx.exception, NetworkError)
+
+    def test_requests_use_timeout(self):
+        """liblistenbrainz's requests go through our adapter and get a timeout"""
+        response = Response()
+        response.status_code = 200
+        response._content = b'{"payload": {"artists": []}}'
+
+        with patch.object(HTTPAdapter, "send", return_value=response) as mock_send:
+            ListenBrainz().get_user_artists("test")
+
+        mock_send.assert_called_once()
+        self.assertEqual(mock_send.call_args.kwargs["timeout"], REQUEST_TIMEOUT)
 
     def test_invalid_arguments(self):
         with self.assertRaises(ValueError):

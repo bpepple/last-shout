@@ -4,9 +4,10 @@ import logging
 from datetime import date
 from urllib.parse import quote
 
-from liblistenbrainz import ListenBrainz
+from liblistenbrainz import ListenBrainz, client as lb_client
 from liblistenbrainz.errors import ListenBrainzAPIException, ListenBrainzException
-from requests.exceptions import JSONDecodeError, RequestException
+from requests.adapters import HTTPAdapter
+from requests.exceptions import JSONDecodeError, RequestException, RetryError
 
 from .artist import TopArtist
 
@@ -14,6 +15,31 @@ logger = logging.getLogger(__name__)
 
 # ListenBrainz returns at most this many entities per stats request.
 MAX_ARTISTS = 100
+
+# (connect, read) timeout in seconds for each ListenBrainz request.
+REQUEST_TIMEOUT = (10, 30)
+
+
+class _TimeoutHTTPAdapter(HTTPAdapter):
+    """HTTPAdapter that applies a default timeout when the caller doesn't set one."""
+
+    def __init__(self, *args, timeout, **kwargs):
+        self.timeout = timeout
+        super().__init__(*args, **kwargs)
+
+    def send(self, request, *args, **kwargs):
+        if kwargs.get("timeout") is None:
+            kwargs["timeout"] = self.timeout
+        return super().send(request, *args, **kwargs)
+
+
+# liblistenbrainz (0.7.0) sends requests without a timeout and has no option to set one, so
+# a stalled connection would block forever. Every request it makes goes through this
+# module-level adapter; replace it with one that has a timeout and the same retry policy.
+# tests/test_libshout_listenbrainz.py checks that liblistenbrainz still uses it.
+lb_client.adapter = _TimeoutHTTPAdapter(
+    timeout=REQUEST_TIMEOUT, max_retries=lb_client.retry_strategy
+)
 
 # Map last-shout's period codes to ListenBrainz stats time ranges. ListenBrainz ranges are
 # calendar based: 'week', 'month', 'quarter' and 'half_yearly' cover the last complete period,
@@ -116,6 +142,11 @@ def get_top_artists(
         ) from e
     except ListenBrainzException as e:
         raise ListenBrainzError(f"ListenBrainz error: {e}") from e
+    except RetryError as e:
+        # liblistenbrainz retries 429 and 5xx responses; this is raised when they run out.
+        raise ListenBrainzError(
+            f"ListenBrainz kept returning errors or rate limits, try again later: {e}"
+        ) from e
     except JSONDecodeError as e:
         # A subclass of RequestException, but the connection itself worked.
         raise ListenBrainzError(f"Unexpected response from ListenBrainz: {e}") from e
