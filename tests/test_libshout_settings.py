@@ -1,9 +1,11 @@
 """Test for the project settings"""
 
 import tempfile
+from pathlib import Path
 from unittest import TestCase, main
+from unittest.mock import patch
 
-from last_shout.libshout.settings import LastShoutSettings
+from last_shout.libshout.settings import LastShoutSettings, SettingsError
 
 
 class TestSettings(TestCase):
@@ -57,6 +59,25 @@ class TestSettings(TestCase):
         self.assertEqual(result.mastodon_client_secret, client_secret)
         self.assertEqual(result.mastodon_user_token, user_token)
         self.assertEqual(result.mastodon_api_base_url, api_base_url)
+
+    def test_save_atomicity_preserves_existing_file_and_cleans_temp(self):
+        """Failed atomic save keeps original file, ConfigParser state, and removes temp files."""
+        self.config.last_user = "original_user"
+        self.config.save()
+        original_bytes = self.config.settings_file.read_bytes()
+
+        with (
+            patch("last_shout.libshout.settings.os.chmod", side_effect=PermissionError("denied")),
+            self.assertRaises(SettingsError),
+        ):
+            self.config.save(overrides={"last_user": "updated_user"})
+
+        self.assertEqual(self.config.last_user, "original_user")
+        self.assertEqual(
+            self.config.config.get(LastShoutSettings.SECTION_LASTFM, "user"), "original_user"
+        )
+        self.assertEqual(self.config.settings_file.read_bytes(), original_bytes)
+        self.assertEqual(list(Path(self.tmp_dir.name).iterdir()), [self.config.settings_file])
 
 
 if __name__ == "__main__":

@@ -10,7 +10,12 @@ from mastodon import Mastodon, MastodonError, MastodonIllegalArgumentError
 from .libshout.artist import TopArtist
 from .libshout.lastfm import get_top_artist
 from .libshout.listenbrainz import get_top_artists as get_listenbrainz_top_artists
-from .libshout.options import SOURCE_LASTFM, SOURCE_LISTENBRAINZ, parse_args
+from .libshout.options import (
+    SOURCE_LASTFM,
+    SOURCE_LISTENBRAINZ,
+    normalize_mastodon_url,
+    parse_args,
+)
 from .libshout.settings import LastShoutSettings
 from .libshout.utils import create_atproto_txt, create_mastodon_txt
 
@@ -64,59 +69,51 @@ def has_mastodon_user_credentials(settings: LastShoutSettings) -> bool:
     return bool(settings.mastodon_user_token)
 
 
-def create_mastodon_app(settings: LastShoutSettings) -> bool:
-    """Create a Mastodon application and save credentials."""
+def create_mastodon_credentials(settings: LastShoutSettings, instance: str | None = None) -> bool:
+    """Create a Mastodon application, authorize the user, and save credentials."""
     app_name = "Last-Shout"
     app_url = "https://github.com/bpepple/last-shout"
 
     try:
-        instance = input("Enter Mastodon instance (ex. 'https://mastodon.social'): ").strip()
-        if not instance:
-            logger.error("No instance provided")
-            return False
+        if instance is None:
+            raw_instance = input("Enter Mastodon instance (ex. 'https://mastodon.social'): ")
+        else:
+            raw_instance = instance
 
-        if not instance.startswith(("http://", "https://")):
-            instance = f"https://{instance}"
+        try:
+            instance_url = normalize_mastodon_url(raw_instance)
+        except (ValueError, TypeError) as e:
+            logger.error(f"Invalid Mastodon instance URL: {e}")
+            return False
 
         client_id, client_secret = Mastodon.create_app(
             app_name,
             website=app_url,
-            api_base_url=instance,
+            api_base_url=instance_url,
             redirect_uris=MASTODON_REDIRECT_URI,
         )
 
-        if not (client_id and client_secret):
+        if not (
+            isinstance(client_id, str)
+            and isinstance(client_secret, str)
+            and client_id.strip()
+            and client_secret.strip()
+        ):
             logger.error("Failed to create Mastodon app")
             return False
 
-        settings.mastodon_client_id = client_id
-        settings.mastodon_client_secret = client_secret
-        settings.mastodon_api_base_url = instance
-        settings.save()
+        client_id = client_id.strip()
+        client_secret = client_secret.strip()
 
-        logger.info("Successfully created Mastodon app")
-        return True
-
-    except MastodonError as e:
-        logger.error(f"Failed to create Mastodon app: {e}")
-        return False
-    except Exception as e:  # noqa: BLE001
-        logger.error(f"Unexpected error creating Mastodon app: {e}")
-        return False
-
-
-def create_mastodon_user_token(settings: LastShoutSettings) -> bool:
-    """Create a Mastodon user token and save it."""
-    try:
         mastodon = Mastodon(
-            client_id=settings.mastodon_client_id,
-            client_secret=settings.mastodon_client_secret,
-            api_base_url=settings.mastodon_api_base_url,
+            client_id=client_id,
+            client_secret=client_secret,
+            api_base_url=instance_url,
         )
 
-        # Uri to provide to client to grant authorization
+        # URI to provide to client to grant authorization
         auth_url = mastodon.auth_request_url(
-            client_id=settings.mastodon_client_id,
+            client_id=client_id,
             redirect_uris=MASTODON_REDIRECT_URI,
         )
 
@@ -134,20 +131,32 @@ def create_mastodon_user_token(settings: LastShoutSettings) -> bool:
             redirect_uri=MASTODON_REDIRECT_URI,
         )
 
-        settings.mastodon_user_token = user_token
-        settings.save()
+        if not (isinstance(user_token, str) and user_token.strip()):
+            logger.error("Failed to create Mastodon user token")
+            return False
 
-        logger.info("Successfully created Mastodon user token")
+        user_token = user_token.strip()
+
+        settings.save(
+            overrides={
+                "mastodon_client_id": client_id,
+                "mastodon_client_secret": client_secret,
+                "mastodon_api_base_url": instance_url,
+                "mastodon_user_token": user_token,
+            }
+        )
+
+        logger.info("Successfully created Mastodon credentials")
         return True
 
     except MastodonIllegalArgumentError as e:
-        logger.error(f"Invalid authorization code: {e}")
+        logger.error(f"Invalid authorization code or Mastodon argument: {e}")
         return False
     except MastodonError as e:
-        logger.error(f"Mastodon error: {e}")
+        logger.error(f"Failed to create Mastodon credentials: {e}")
         return False
     except Exception as e:  # noqa: BLE001
-        logger.error(f"Unexpected error creating user token: {e}")
+        logger.error(f"Unexpected error creating Mastodon credentials: {e}")
         return False
 
 
@@ -310,28 +319,13 @@ def main() -> int:
         opts = parse_args()
         settings = LastShoutSettings(config_dir=opts.config_dir)
 
-        # Handle Mastodon app creation
-        if opts.create_mastodon_app:
-            success = create_mastodon_app(settings)
+        # Handle Mastodon credentials creation
+        if opts.set_mastodon or opts.create_mastodon_app or opts.create_mastodon_user:
+            success = create_mastodon_credentials(settings, instance=opts.mastodon_instance)
             message = (
-                "Saved Mastodon application credentials to configuration file."
+                "Saved Mastodon credentials to configuration file."
                 if success
-                else "Unable to create application credentials."
-            )
-            print(message)
-            return 0 if success else 1
-
-        # Handle Mastodon user token creation
-        if opts.create_mastodon_user:
-            if not has_mastodon_app_credentials(settings):
-                print("Missing Mastodon application credentials. Exiting...")
-                return 2
-
-            success = create_mastodon_user_token(settings)
-            message = (
-                "Saved Mastodon user token to configuration file."
-                if success
-                else "Unable to create Mastodon user token."
+                else "Unable to create Mastodon credentials."
             )
             print(message)
             return 0 if success else 1
