@@ -2,7 +2,9 @@
 
 import configparser
 import logging
+import os
 import platform
+import tempfile
 from os import environ
 from pathlib import Path, PurePath
 
@@ -23,6 +25,18 @@ class LastShoutSettings:
     SECTION_MASTODON = "mastodon"
     SECTION_BLUESKY = "bluesky"
     SECTION_LISTENBRAINZ = "listenbrainz"
+
+    _FIELD_MAP = (
+        ("last_user", SECTION_LASTFM, "user"),
+        ("last_access_key", SECTION_LASTFM, "access_key"),
+        ("listenbrainz_user", SECTION_LISTENBRAINZ, "user"),
+        ("mastodon_client_id", SECTION_MASTODON, "client_id"),
+        ("mastodon_client_secret", SECTION_MASTODON, "client_secret"),
+        ("mastodon_user_token", SECTION_MASTODON, "user_token"),
+        ("mastodon_api_base_url", SECTION_MASTODON, "api_base_url"),
+        ("bluesky_handle", SECTION_BLUESKY, "handle"),
+        ("bluesky_password", SECTION_BLUESKY, "password"),
+    )
 
     CONFIG_FILE_NAME = "settings.ini"
     APP_NAME = "last-shout"
@@ -101,8 +115,9 @@ class LastShoutSettings:
         except Exception as e:
             raise SettingsError(f"Failed to initialize settings: {e}") from e
 
-    def _ensure_sections_exist(self) -> None:
+    def _ensure_sections_exist(self, config: configparser.RawConfigParser | None = None) -> None:
         """Ensure all required configuration sections exist."""
+        target = self.config if config is None else config
         sections = [
             self.SECTION_LASTFM,
             self.SECTION_LISTENBRAINZ,
@@ -111,8 +126,8 @@ class LastShoutSettings:
         ]
 
         for section in sections:
-            if not self.config.has_section(section):
-                self.config.add_section(section)
+            if not target.has_section(section):
+                target.add_section(section)
 
     def _validate_config_file(self) -> bool:
         """
@@ -206,47 +221,98 @@ class LastShoutSettings:
         except (PermissionError, OSError) as e:
             raise SettingsError(f"Failed to read settings file: {e}") from e
 
-    def save(self) -> None:
+    def _build_config_snapshot(
+        self, overrides: dict[str, str] | None = None
+    ) -> configparser.RawConfigParser:
+        """Build a new ConfigParser snapshot without mutating self.config."""
+        valid_fields = {attr for attr, _, _ in self._FIELD_MAP}
+        if overrides:
+            unknown_fields = set(overrides) - valid_fields
+            if unknown_fields:
+                raise ValueError(f"Unknown settings field(s): {', '.join(sorted(unknown_fields))}")
+
+        snapshot = configparser.RawConfigParser()
+        defaults = self.config.defaults()
+        if defaults:
+            for key, value in defaults.items():
+                snapshot.set(snapshot.default_section, key, value)
+
+        for section in self.config.sections():
+            snapshot.add_section(section)
+            for key, value in self.config._sections[section].items():
+                snapshot.set(section, key, value)
+
+        self._ensure_sections_exist(snapshot)
+
+        for attr, section, option in self._FIELD_MAP:
+            value = overrides[attr] if overrides and attr in overrides else getattr(self, attr)
+            snapshot.set(section, option, value)
+
+        return snapshot
+
+    def _write_config_atomically(self, snapshot: configparser.RawConfigParser) -> bool:
+        """Write config snapshot to a temporary file and atomically replace settings_file.
+
+        Returns True once os.replace() has committed the new file to disk.
         """
-        Save user's settings to configuration file.
+        tmp_path: Path | None = None
+        replaced = False
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=self.settings_file.parent,
+                prefix=f".{self.settings_file.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as tmp_file:
+                tmp_path = Path(tmp_file.name)
+                snapshot.write(tmp_file)
+                tmp_file.flush()
+                os.fsync(tmp_file.fileno())
+
+            # Set secure file permissions (user read/write only) before replacing
+            os.chmod(tmp_path, 0o600)
+            os.replace(tmp_path, self.settings_file)
+            replaced = True
+            tmp_path = None
+        finally:
+            if tmp_path is not None:
+                try:
+                    tmp_path.unlink(missing_ok=True)
+                except OSError:
+                    logger.warning(f"Failed to remove temporary settings file: {tmp_path}")
+        return replaced
+
+    def save(self, *, overrides: dict[str, str] | None = None) -> None:
+        """
+        Save user's settings to configuration file atomically.
+
+        Args:
+            overrides: Optional mapping of setting attribute names to new values.
+                In-memory attributes and internal ConfigParser state are updated only
+                after the configuration file is atomically replaced on disk.
 
         Raises:
             SettingsError: If settings cannot be saved
         """
+        replaced = False
+        snapshot: configparser.RawConfigParser | None = None
         try:
-            # Ensure all sections exist
-            self._ensure_sections_exist()
-
-            # Set Last.fm settings
-            self.config.set(self.SECTION_LASTFM, "user", self.last_user)
-            self.config.set(self.SECTION_LASTFM, "access_key", self.last_access_key)
-
-            # Set ListenBrainz settings
-            self.config.set(self.SECTION_LISTENBRAINZ, "user", self.listenbrainz_user)
-
-            # Set Mastodon settings
-            self.config.set(self.SECTION_MASTODON, "client_id", self.mastodon_client_id)
-            self.config.set(self.SECTION_MASTODON, "client_secret", self.mastodon_client_secret)
-            self.config.set(self.SECTION_MASTODON, "user_token", self.mastodon_user_token)
-            self.config.set(self.SECTION_MASTODON, "api_base_url", self.mastodon_api_base_url)
-
-            # Set Bluesky settings
-            self.config.set(self.SECTION_BLUESKY, "handle", self.bluesky_handle)
-            self.config.set(self.SECTION_BLUESKY, "password", self.bluesky_password)
-
-            # Write to file with secure permissions
-            with self.settings_file.open(mode="w", encoding="utf-8") as configfile:
-                self.config.write(configfile)
-
-            # Set secure file permissions (user read/write only)
-            self.settings_file.chmod(0o600)
-
+            snapshot = self._build_config_snapshot(overrides)
+            replaced = self._write_config_atomically(snapshot)
             logger.debug("Settings saved successfully")
 
         except configparser.Error as e:
             raise SettingsError(f"Configuration writing error: {e}") from e
         except (PermissionError, OSError) as e:
             raise SettingsError(f"Failed to write settings file: {e}") from e
+        finally:
+            if replaced and snapshot is not None:
+                if overrides:
+                    for attr, value in overrides.items():
+                        setattr(self, attr, value)
+                self.config = snapshot
 
     def clear_lastfm_credentials(self) -> None:
         """Clear Last.fm credentials from settings."""

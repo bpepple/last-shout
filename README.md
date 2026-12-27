@@ -44,13 +44,31 @@ last-shout --user YOUR_USERNAME --last-access-key YOUR_API_KEY --set-lastfm
 Last.fm periods are rolling, so `12month` covers the last 12 months and posts call it "Yearly". ListenBrainz `12month`
 posts are labelled with the calendar year the statistics cover.
 
+### Mastodon
+
+Register the application, authorize your account, and save both credentials in a single step:
+
+```bash
+last-shout --set-mastodon
+```
+
+You can also pass your instance URL directly to skip the instance prompt:
+
+```bash
+last-shout --mastodon-instance https://mastodon.social --set-mastodon
+```
+
+`--create-mastodon-app` and `--create-mastodon-user` are deprecated aliases that now run the same
+combined flow.
+
 ## Help
 
 ```bash
 usage: last-shout [-h] [-u USERNAME] [--last-access-key KEY] [--set-lastfm] [--listenbrainz-user USERNAME]
                   [--set-listenbrainz] [-s SOURCE] [-n NUM] [-p PERIOD] [-t] [--toot] [--skeet]
-                  [--create-mastodon-app] [--create-mastodon-user] [--mastodon-instance URL] [--bluesky-handle HANDLE]
-                  [--bluesky-password PASSWORD] [--set-bluesky] [--config-dir PATH] [--dry-run] [-v] [--version]
+                  [--set-mastodon] [--create-mastodon-app] [--create-mastodon-user] [--mastodon-instance URL]
+                  [--bluesky-handle HANDLE] [--bluesky-password PASSWORD] [--set-bluesky] [--config-dir PATH]
+                  [--dry-run] [-v] [--version]
 
 A program to post Last.fm or ListenBrainz statistics to social media platforms.
 Share your music listening habits on Twitter, Mastodon, and Bluesky.
@@ -86,10 +104,12 @@ Social Media Posting:
   --skeet               Post music statistics to Bluesky (default: False)
 
 Mastodon Configuration:
+  --set-mastodon        Create and save Mastodon credentials to configuration file (default: False)
   --create-mastodon-app
-                        Create and register a new Mastodon application (default: False)
+                        Create and register a new Mastodon application (deprecated; use --set-mastodon) (default:
+                        False)
   --create-mastodon-user
-                        Generate Mastodon user access token (default: False)
+                        Generate Mastodon user access token (deprecated; use --set-mastodon) (default: False)
   --mastodon-instance URL
                         Mastodon instance URL (e.g., https://mastodon.social) (default: None)
 
@@ -111,6 +131,7 @@ Examples:
   last-shout -n 5 -p 1month --skeet
   last-shout --set-lastfm
   last-shout --listenbrainz-user my_username --set-listenbrainz
+  last-shout --mastodon-instance https://mastodon.social --set-mastodon
   last-shout --source listenbrainz --toot
 ```
 
